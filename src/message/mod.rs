@@ -232,6 +232,9 @@ const DEFAULT_MESSAGE_ID_DOMAIN: &str = "localhost";
 trait EmailFormat {
     // Use a writer?
     fn format(&self, out: &mut Vec<u8>);
+
+    /// Exact byte length written by [`EmailFormat::format`].
+    fn formatted_len(&self) -> usize;
 }
 
 /// A builder for messages
@@ -546,15 +549,24 @@ impl Message {
 
     /// Get message content formatted for SMTP
     pub fn formatted(&self) -> Vec<u8> {
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(self.formatted_len());
         self.format(&mut out);
         out
     }
 
     #[cfg(feature = "dkim")]
+    fn body_raw_len(&self) -> usize {
+        let body_len = match &self.body {
+            MessageBody::Mime(p) => p.format_body_len(),
+            MessageBody::Raw(r) => r.len(),
+        };
+        body_len + 2
+    }
+
+    #[cfg(feature = "dkim")]
     /// Format body for signing
     pub(crate) fn body_raw(&self) -> Vec<u8> {
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(self.body_raw_len());
         match &self.body {
             MessageBody::Mime(p) => p.format_body(&mut out),
             MessageBody::Raw(r) => out.extend_from_slice(r),
@@ -640,6 +652,14 @@ impl EmailFormat for Message {
             }
         }
     }
+
+    fn formatted_len(&self) -> usize {
+        self.headers.formatted_len()
+            + match &self.body {
+                MessageBody::Mime(p) => p.formatted_len(),
+                MessageBody::Raw(r) => 2 + r.len(),
+            }
+    }
 }
 
 impl Default for MessageBuilder {
@@ -660,7 +680,9 @@ mod test {
 
     use pretty_assertions::assert_eq;
 
-    use super::{Message, MultiPart, SinglePart, header, mailbox::Mailbox, make_message_id};
+    use super::{
+        EmailFormat, Message, MultiPart, SinglePart, header, mailbox::Mailbox, make_message_id,
+    };
 
     #[test]
     fn email_missing_originator() {
@@ -862,6 +884,46 @@ mod test {
         // Ensure correct length
         for id in ids {
             assert_eq!(36, id.len());
+        }
+    }
+
+    #[test]
+    fn formatted_len_matches_formatted_output() {
+        let single = SinglePart::plain("hello world".to_owned());
+        assert_eq!(single.formatted_len(), single.formatted().len());
+
+        let nested = MultiPart::mixed()
+            .multipart(MultiPart::alternative_plain_html(
+                "plain body".to_owned(),
+                "<p>html body</p>".to_owned(),
+            ))
+            .singlepart(
+                SinglePart::builder()
+                    .header(header::ContentType::parse("application/octet-stream").unwrap())
+                    .body(vec![0x42u8; 64 * 1024]),
+            );
+        assert_eq!(nested.formatted_len(), nested.formatted().len());
+
+        let mime_msg = Message::builder()
+            .from("Alice <alice@example.org>".parse().unwrap())
+            .to("Bob <bob@example.org>".parse().unwrap())
+            .subject("Prealloc test")
+            .multipart(nested)
+            .unwrap();
+        assert_eq!(mime_msg.formatted_len(), mime_msg.formatted().len());
+
+        let raw_msg = Message::builder()
+            .from("Alice <alice@example.org>".parse().unwrap())
+            .to("Bob <bob@example.org>".parse().unwrap())
+            .subject("Raw test")
+            .body(vec![b'x'; 16 * 1024])
+            .unwrap();
+        assert_eq!(raw_msg.formatted_len(), raw_msg.formatted().len());
+
+        #[cfg(feature = "dkim")]
+        {
+            assert_eq!(mime_msg.body_raw_len(), mime_msg.body_raw().len());
+            assert_eq!(raw_msg.body_raw_len(), raw_msg.body_raw().len());
         }
     }
 }
