@@ -676,4 +676,31 @@ mod test {
             }
         }
     }
+
+    // RFC 2822 3.4.1: `domain = dot-atom / domain-literal / obs-domain`.
+    // `Address` accepts a domain literal, so `Mailbox` must parse it too, or
+    // its `Display` would not round-trip through its `FromStr`.
+    #[test]
+    fn parse_domain_literal_matches_address() {
+        for addr in [
+            "kayo@[192.0.2.1]",
+            "kayo@[127.0.0.1]",
+            "kayo@[IPv6:2001:db8::1]",
+        ] {
+            let address: Address = addr.parse().unwrap();
+            for src in [
+                addr.to_owned(),
+                format!("<{addr}>"),
+                format!("K. <{addr}>"),
+                format!("\"Q, R\" <  {addr}>"),
+            ] {
+                let mailbox: Mailbox = src.parse().unwrap();
+                assert_eq!(mailbox.email, address, "{src}");
+                assert_eq!(mailbox.to_string().parse(), Ok(mailbox), "{src}");
+
+                let mailboxes: Mailboxes = format!("{src}, x@example.com").parse().unwrap();
+                assert_eq!(mailboxes.iter().next().unwrap().email, address, "{src}");
+            }
+        }
+    }
 }
