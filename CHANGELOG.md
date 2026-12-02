@@ -1,3 +1,46 @@
+<a name="v0.11.25"></a>
+### v0.11.25 (2026-12-02)
+
+#### Upgrade notes
+
+* With `rustls` enabled, `Certificate::from_pem` fails for a PEM in which rustls finds no certificate. That includes a certificate under the old `X509 CERTIFICATE` label, which OpenSSL and BoringSSL read and rustls doesn't
+* Messages built with `MessageBuilder::body` have a `MIME-Version: 1.0` header, written after the headers set before the call to `body`
+
+#### Bug Fixes
+
+* Refuse a PEM without certificates in `Certificate::from_pem` with `rustls` ([83a7425])
+* Write the `MIME-Version: 1.0` header in messages built with `MessageBuilder::body`, as `multipart` and `singlepart` already did ([414e7af])
+* Fix deserializing an `Address` from its `{ user, domain }` form with deserializers that can't borrow the strings from their input, like `serde_json::from_reader` ([4fad203])
+* Accept `"name": null` when deserializing a `Mailbox` ([4fad203])
+* Don't quote the display name of a `Mailbox` because of the digit `9` ([48a79e1])
+
+#### Misc
+
+* Avoid reallocations in `Message::formatted`, `SinglePart::formatted` and `MultiPart::formatted` by allocating the exact size up front ([#1189])
+* Fix building the unit tests with `smtp-transport` and no TLS backend ([2d57a25])
+* Document the private key formats that `DkimSigningKey::new` accepts ([d93f9f3])
+* Document when `MessageBuilder::body` and `SinglePartBuilder::body` panic ([ececa87])
+* Clarify that `PoolConfig::max_size` limits the idle connections kept in the pool, not the open ones ([92c02ae])
+* Document that the password of `Credentials` is the access token with `Mechanism::Xoauth2` ([cbbf57e])
+* Document which replies make an SMTP `Error` transient or permanent ([#940] and [c092ce8])
+* Fix `html_root_url` pointing to the page of the crate on docs.rs instead of the documentation ([a7a35cb])
+* Fix inaccuracies and typos throughout the docs, the README and the examples ([#1187])
+
+[83a7425]: https://github.com/lettre/lettre/commit/83a74254463fa2f2cb9b6f07dbab1f53ab0d08ae
+[414e7af]: https://github.com/lettre/lettre/commit/414e7aff4f7a4d2ef8a52f9a8d2f4353b8f46785
+[4fad203]: https://github.com/lettre/lettre/commit/4fad2034374ce2060f6c1338ed5317aa48df49fd
+[48a79e1]: https://github.com/lettre/lettre/commit/48a79e1378a1caff7873a9084ad86f2a2a3d4f68
+[2d57a25]: https://github.com/lettre/lettre/commit/2d57a25cfc4e24554fe39ab2cdc7dc44f07041f2
+[d93f9f3]: https://github.com/lettre/lettre/commit/d93f9f3c90e9336829d61dfc46dafc0f6cc14b6d
+[ececa87]: https://github.com/lettre/lettre/commit/ececa879f1caee8bf330bce9b479f83d9c890543
+[92c02ae]: https://github.com/lettre/lettre/commit/92c02ae2ec16339e039b448e8d61e74e8ac17fee
+[cbbf57e]: https://github.com/lettre/lettre/commit/cbbf57e57dfcd324bc5e1f3ffa938a53fc244dcc
+[c092ce8]: https://github.com/lettre/lettre/commit/c092ce8609829e2142f091d1a152f1d961125981
+[a7a35cb]: https://github.com/lettre/lettre/commit/a7a35cb3a59535deb7c0ac7afc9fcb30a32dc935
+[#940]: https://github.com/lettre/lettre/issues/940
+[#1187]: https://github.com/lettre/lettre/pull/1187
+[#1189]: https://github.com/lettre/lettre/pull/1189
+
 <a name="v0.11.24"></a>
 ### v0.11.24 (2026-11-17)
 
