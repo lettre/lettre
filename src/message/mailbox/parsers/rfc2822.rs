@@ -226,8 +226,46 @@ pub(super) fn local_part(input: &str) -> IResult<&str, String> {
 
 // domain          =       dot-atom / domain-literal / obs-domain
 pub(super) fn domain(input: &str) -> IResult<&str, String> {
-    // NOTE: omitting domain-literal since it may never be used
-    alt((dot_atom, obs_domain)).parse(input)
+    alt((dot_atom, domain_literal, obs_domain)).parse(input)
+}
+
+// 3.4.1 (cont.) Domain literals
+
+// dtext           =       NO-WS-CTL /     ; Non white space controls
+//
+//                         %d33-90 /       ; The rest of the US-ASCII
+//                         %d94-126        ;  characters not including "[",
+//                                         ;  "]", or "\"
+fn dtext(input: &str) -> IResult<&str, char> {
+    alt((
+        satisfy(|c| matches!(u32::from(c), 33..=90 | 94..=126)),
+        no_ws_ctl,
+    ))
+    .parse(input)
+}
+
+// dcontent        =       dtext / quoted-pair
+fn dcontent(input: &str) -> IResult<&str, char> {
+    alt((dtext, quoted_pair)).parse(input)
+}
+
+// domain-literal  =       [CFWS] "[" *([FWS] dcontent) [FWS] "]" [CFWS]
+//
+// The brackets are part of the domain, not delimiters to be stripped: `Address`
+// stores the domain text and validates it as an RFC 5321 `address-literal`.
+fn domain_literal(input: &str) -> IResult<&str, String> {
+    preceded(
+        cfws,
+        map(
+            recognize(delimited(
+                char('['),
+                many0(preceded(fws, dcontent)),
+                preceded(fws, char(']')),
+            )),
+            str::to_owned,
+        ),
+    )
+    .parse(input)
 }
 
 // 4.1. Miscellaneous obsolete tokens
