@@ -114,8 +114,9 @@ rustls = ["dep:rustls"]
 rustls-no-provider = ["rustls"]
 aws-lc-rs = ["rustls?/aws-lc-rs"]
 fips = ["aws-lc-rs", "rustls?/fips"]
-ring = ["rustls?/ring"]
 webpki-roots = ["dep:webpki-roots"]
+# deprecated
+ring = ["rustls?/ring"]
 # deprecated
 rustls-tls = ["webpki-roots", "rustls", "ring"]
 

@@ -78,7 +78,9 @@
 //! be enabled.
 //!
 //! * **aws-lc-rs**: use [AWS-LC] (via [`aws-lc-rs`]) as the `rustls` crypto backend
-//! * **ring**: use [`ring`] as the `rustls` crypto backend
+//! * **ring** (deprecated): use [`ring`] as the `rustls` crypto backend.
+//!   Deprecated because rustls is [deprecating its `ring` provider].
+//!   Use `aws-lc-rs` instead, or `rustls-no-provider` to bring your own provider.
 //! * **rustls-no-provider**: don't install a default crypto provider, allowing the use
 //!   of a custom one (see [Custom rustls crypto providers](#custom-rustls-crypto-providers) below)
 //!
@@ -189,6 +191,7 @@
 //! [async-std]: https://docs.rs/async-std/1
 //! [AWS-LC]: https://github.com/aws/aws-lc
 //! [`aws-lc-rs`]: https://crates.io/crates/aws-lc-rs
+//! [deprecating its `ring` provider]: https://github.com/rustls/rustls/pull/3487
 //! [`ring`]: https://crates.io/crates/ring
 //! [`rustls-platform-verifier`]: https://crates.io/crates/rustls-platform-verifier
 //! [`rustls-native-certs`]: https://crates.io/crates/rustls-native-certs
