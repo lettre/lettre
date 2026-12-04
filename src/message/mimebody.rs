@@ -275,10 +275,14 @@ pub struct MultiPartBuilder {
 
 impl MultiPartBuilder {
     /// Creates default multipart builder
+    ///
+    /// The multipart is of kind [`MultiPartKind::Mixed`], unless another
+    /// kind or a `Content-Type` header is set.
     pub fn new() -> Self {
         Self {
             headers: Headers::new(),
         }
+        .kind(MultiPartKind::Mixed)
     }
 
     /// Set a header
@@ -572,6 +576,34 @@ mod test {
             )
         );
     }
+
+    #[test]
+    fn multi_part_builder_defaults_to_mixed() {
+        let part = MultiPart::builder()
+            .boundary("0oVZ2r6AoLAhLlb0gPNSKy6BEqdS2IfwxrcbUuo1")
+            .singlepart(SinglePart::plain(String::from("Hello")));
+
+        assert_eq!(
+            String::from_utf8(part.formatted()).unwrap(),
+            concat!(
+                "Content-Type: multipart/mixed;\r\n",
+                " boundary=\"0oVZ2r6AoLAhLlb0gPNSKy6BEqdS2IfwxrcbUuo1\"\r\n",
+                "\r\n",
+                "--0oVZ2r6AoLAhLlb0gPNSKy6BEqdS2IfwxrcbUuo1\r\n",
+                "Content-Type: text/plain; charset=utf-8\r\n",
+                "Content-Transfer-Encoding: 7bit\r\n",
+                "\r\n",
+                "Hello\r\n",
+                "--0oVZ2r6AoLAhLlb0gPNSKy6BEqdS2IfwxrcbUuo1--\r\n"
+            )
+        );
+
+        // without an explicit boundary, a random one is generated
+        let part = MultiPart::builder().singlepart(SinglePart::plain(String::from("Hello")));
+        assert_eq!(part.boundary().len(), 40);
+        part.formatted();
+    }
+
     #[test]
     fn multi_part_encrypted() {
         let part = MultiPart::encrypted("application/pgp-encrypted".to_owned())
