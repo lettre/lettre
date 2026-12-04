@@ -647,6 +647,62 @@ mod test {
         );
     }
 
+    #[test]
+    fn parse_with_comments() {
+        let kayo = |name: Option<&str>| {
+            Mailbox::new(name.map(Into::into), "kayo@example.com".parse().unwrap())
+        };
+
+        for (src, expected) in [
+            ("kayo@example.com (Kayo)", kayo(None)),
+            ("(Kayo) kayo@example.com", kayo(None)),
+            ("kayo@example.com (nested (comment) \\) here)", kayo(None)),
+            ("K. (comment) <kayo@example.com>", kayo(Some("K."))),
+            ("K. <kayo@example.com> (comment)", kayo(Some("K."))),
+            ("(comment) K. <kayo@example.com>", kayo(Some("K."))),
+            (
+                "Kayo (middle) Doe <kayo@example.com>",
+                kayo(Some("Kayo Doe")),
+            ),
+            ("Kayo(middle)Doe <kayo@example.com>", kayo(Some("Kayo Doe"))),
+            (
+                "(c) \"Doe, Kayo\" (c) <kayo@example.com>",
+                kayo(Some("Doe, Kayo")),
+            ),
+            ("(ünïcode) Kayo <kayo@example.com>", kayo(Some("Kayo"))),
+        ] {
+            assert_eq!(src.parse(), Ok(expected), "{src}");
+        }
+
+        assert_eq!(
+            "kayo@example.com (Kayo), K. (c) <kayo@example.com> (c)".parse(),
+            Ok(Mailboxes::from(vec![kayo(None), kayo(Some("K."))]))
+        );
+    }
+
+    #[test]
+    fn parse_with_invalid_comments() {
+        for src in [
+            "kayo@example.com (unterminated",
+            "kayo@example.com (unbalanced))",
+            "kayo@example.com (escaped end\\)",
+            "K. <kayo@example.com> (",
+        ] {
+            assert!(src.parse::<Mailbox>().is_err(), "{src}");
+        }
+
+        let nested = format!("{}{}", "(".repeat(100_000), ")".repeat(100_000));
+        assert_eq!(
+            format!("kayo@example.com {nested}").parse(),
+            Ok(Mailbox::new(None, "kayo@example.com".parse().unwrap()))
+        );
+        assert!(
+            format!("kayo@example.com {}", "(".repeat(100_000))
+                .parse::<Mailbox>()
+                .is_err()
+        );
+    }
+
     // A quoted local part must be kept as written, or the mailbox would
     // designate a different recipient than the same string parsed as an
     // `Address` (GHSA-62w5-58xq-p27j)
