@@ -202,6 +202,49 @@
 //! --0oVZ2r6AoLAhLlb0gPNSKy6BEqdS2IfwxrcbUuo1--
 //! ```
 //! </details>
+//!
+//! ### Optional headers and attachments
+//!
+//! The methods of [`MessageBuilder`] and [`MultiPart`] take `self` and return
+//! it, but nothing stops you from storing the result in a variable. To set a
+//! header or add a part only when a value is present, make the builder
+//! `mut` and assign it again inside an `if let`.
+//!
+//! ```rust
+//! # use std::error::Error;
+//! use lettre::message::{Attachment, Message, MultiPart, SinglePart, header::ContentType};
+//!
+//! # fn main() -> Result<(), Box<dyn Error>> {
+//! // Values that may or may not exist, for example read from a form.
+//! let cc: Option<String> = Some(String::from("Yuin <yuin@domain.tld>"));
+//! let bcc: Option<String> = None;
+//! let attachment: Option<(String, Vec<u8>)> =
+//!     Some((String::from("notes.txt"), b"Some notes".to_vec()));
+//!
+//! let mut builder = Message::builder()
+//!     .from("NoBody <nobody@domain.tld>".parse()?)
+//!     .to("Hei <hei@domain.tld>".parse()?)
+//!     .subject("Happy new year");
+//!
+//! if let Some(cc) = cc {
+//!     builder = builder.cc(cc.parse()?);
+//! }
+//! if let Some(bcc) = bcc {
+//!     builder = builder.bcc(bcc.parse()?);
+//! }
+//!
+//! let mut body = MultiPart::mixed().singlepart(SinglePart::plain(String::from("Be happy!")));
+//! if let Some((filename, content)) = attachment {
+//!     body = body.singlepart(Attachment::new(filename).body(content, ContentType::TEXT_PLAIN));
+//! }
+//!
+//! let m = builder.multipart(body)?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! The same works for several addresses: loop over them and call `to`, `cc`
+//! or `bcc` once for each one. Calling them again adds a mailbox to the header.
 
 use std::{io::Write, iter, time::SystemTime};
 
