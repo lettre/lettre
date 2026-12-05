@@ -180,12 +180,6 @@ impl Error for InvalidHeaderName {}
 #[derive(Debug, Clone)]
 pub struct HeaderName(Cow<'static, str>);
 
-/// RFC 5322 `ftext`: printable US-ASCII except `:`. Rejecting everything else,
-/// including CR and LF, keeps a name from starting a new header line.
-const fn is_ftext(b: u8) -> bool {
-    matches!(b, 33..=57 | 59..=126)
-}
-
 impl HeaderName {
     /// Creates a new header name
     pub fn new_from_ascii(ascii: String) -> Result<Self, InvalidHeaderName> {
@@ -260,6 +254,12 @@ impl PartialEq<HeaderName> for &str {
     fn eq(&self, other: &HeaderName) -> bool {
         self.eq_ignore_ascii_case(other)
     }
+}
+
+/// RFC 5322 `ftext`: printable US-ASCII except `:`. Rejecting everything else,
+/// including CR and LF, keeps a name from starting a new header line.
+const fn is_ftext(b: u8) -> bool {
+    matches!(b, 33..=57 | 59..=126)
 }
 
 /// A safe for use header value
