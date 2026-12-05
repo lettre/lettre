@@ -180,11 +180,16 @@ impl Error for InvalidHeaderName {}
 #[derive(Debug, Clone)]
 pub struct HeaderName(Cow<'static, str>);
 
+/// RFC 5322 `ftext`: printable US-ASCII except `:`. Rejecting everything else,
+/// including CR and LF, keeps a name from starting a new header line.
+const fn is_ftext(b: u8) -> bool {
+    matches!(b, 33..=57 | 59..=126)
+}
+
 impl HeaderName {
     /// Creates a new header name
     pub fn new_from_ascii(ascii: String) -> Result<Self, InvalidHeaderName> {
-        if !ascii.is_empty() && ascii.len() <= 76 && ascii.is_ascii() && !ascii.contains([':', ' '])
-        {
+        if !ascii.is_empty() && ascii.len() <= 76 && ascii.bytes().all(is_ftext) {
             Ok(Self(Cow::Owned(ascii)))
         } else {
             Err(InvalidHeaderName)
@@ -200,8 +205,7 @@ impl HeaderName {
         let bytes = ascii.as_bytes();
         let mut i = 0;
         while i < bytes.len() {
-            assert!(bytes[i] != b' ');
-            assert!(bytes[i] != b':');
+            assert!(is_ftext(bytes[i]));
 
             i += 1;
         }
@@ -451,6 +455,22 @@ mod tests {
     #[should_panic]
     fn const_empty_headername() {
         let _ = HeaderName::new_from_ascii_str("");
+    }
+
+    #[test]
+    fn control_chars_in_headername() {
+        for name in ["X\r\nBcc", "X\nBcc", "X\rBcc", "\tX", "X\0", "X\x7f"] {
+            assert!(
+                HeaderName::new_from_ascii(name.to_owned()).is_err(),
+                "{name:?} was accepted"
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn const_crlf_in_headername() {
+        let _ = HeaderName::new_from_ascii_str("X\r\nBcc");
     }
 
     #[test]
