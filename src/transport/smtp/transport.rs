@@ -516,4 +516,29 @@ mod tests {
                 .is_err()
         );
     }
+
+    #[test]
+    fn transport_from_url_with_fragment() {
+        // A `#` that isn't percent-encoded starts the fragment, which would
+        // take the rest of the URL with it, query included
+        for url in [
+            "smtp://user:#secret@smtp.example.com?tls=required",
+            "smtp://user:123#secret@smtp.example.com?tls=required",
+            "smtp://smtp.example.com#?tls=required",
+            "smtps://user:#secret@smtp.example.com",
+            "smtps://user:pass@smtp.example.com#secret",
+            "smtps://user:pass@smtp.example.com#",
+        ] {
+            let err = SmtpTransport::from_url(url).unwrap_err();
+            assert!(!err.to_string().contains("secret"), "{err}");
+            assert!(!format!("{err:?}").contains("secret"), "{err:?}");
+        }
+
+        let builder = SmtpTransport::from_url("smtps://user:%23secret@smtp.example.com").unwrap();
+        assert_eq!(builder.info.server, "smtp.example.com");
+        assert_eq!(
+            builder.info.credentials,
+            Some(Credentials::new("user".to_owned(), "#secret".to_owned()))
+        );
+    }
 }
