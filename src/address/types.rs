@@ -172,6 +172,14 @@ impl Address {
         }
 
         Address::check_domain_ascii(domain).or_else(|_| {
+            // The address keeps the domain as it was given, which the
+            // mailbox parser has to read back. The mapping can make an
+            // ASCII character that isn't part of a domain go away: `<`
+            // followed by U+0338 is normalized to U+226E
+            if domain.contains(|c: char| c.is_ascii() && c != '.' && !is_ascii_atext(c)) {
+                return Err(AddressError::InvalidDomain);
+            }
+
             domain_to_ascii(domain)
                 .map_err(|_| AddressError::InvalidDomain)
                 .and_then(|domain| {
@@ -302,6 +310,14 @@ fn is_non_ascii_space_or_control(c: char) -> bool {
     !c.is_ascii() && (c.is_whitespace() || c.is_control())
 }
 
+/// The ASCII characters that an atom is made of.
+///
+/// With the dot, they are the only ones of ASCII that the mailbox parser
+/// reads as part of a domain, unless it is an address literal.
+fn is_ascii_atext(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~".contains(c)
+}
+
 fn check_address(val: &str) -> Result<usize, AddressError> {
     let mut parts = val.rsplitn(2, '@');
     let domain = parts.next().ok_or(AddressError::MissingParts)?;
@@ -398,6 +414,20 @@ mod tests {
         assert!(Address::from_str("something@\u{4f8b}\u{3048}.jp").is_ok());
         assert!(Address::from_str("something@\u{ff45}xample\u{ff0e}com").is_ok());
         assert!(Address::from_str("something@[192.0.2.1]").is_ok());
+    }
+
+    #[test]
+    fn ascii_character_hidden_by_mapping() {
+        // `<` and `>` are joined with a following U+0338 when the domain is
+        // checked as an internationalized one, which leaves a host name,
+        // but the address would keep them: it could not be parsed back
+        // from an address header
+        assert!(Address::new("something", "a<\u{338}b.com").is_err());
+        assert!(Address::from_str("something@a>\u{338}b.com").is_err());
+        assert!(Address::new("something", "<\u{ad}\u{338}.com").is_err());
+
+        // The ASCII characters of a host name are fine
+        assert!(Address::new("something", "b\u{fc}cher-2.example").is_ok());
     }
 
     #[test]
