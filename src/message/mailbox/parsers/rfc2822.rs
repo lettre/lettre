@@ -3,12 +3,14 @@
 //!
 //! [RFC2822]: https://datatracker.ietf.org/doc/html/rfc2822
 
+use std::net::Ipv6Addr;
+
 use nom::{
     IResult, Parser,
     branch::alt,
-    bytes::complete::take_while,
+    bytes::complete::{take_while, take_while1},
     character::complete::{char, one_of, satisfy},
-    combinator::{eof, map, opt, recognize},
+    combinator::{eof, map, opt, recognize, verify},
     multi::{fold_many0, many0, many1, separated_list0},
     sequence::{delimited, pair, preceded, separated_pair, terminated},
 };
@@ -225,9 +227,51 @@ pub(super) fn local_part(input: &str) -> IResult<&str, String> {
 }
 
 // domain          =       dot-atom / domain-literal / obs-domain
+//
+// Every domain that `Address` accepts has to be accepted here too, or a
+// mailbox that was formatted could not be parsed back. That includes an
+// IPv6 address without the brackets of a domain-literal, which isn't part
+// of the RFC.
 pub(super) fn domain(input: &str) -> IResult<&str, String> {
-    // NOTE: omitting domain-literal since it may never be used
-    alt((dot_atom, obs_domain)).parse(input)
+    alt((ipv6_address, dot_atom, domain_literal, obs_domain)).parse(input)
+}
+
+// domain-literal  =       [CFWS] "[" *([FWS] dcontent) [FWS] "]" [CFWS]
+//
+// Kept exactly as written, like the quoted forms of the local part.
+fn domain_literal(input: &str) -> IResult<&str, String> {
+    preceded(
+        cfws,
+        map(
+            recognize(delimited(char('['), take_while(is_dtext), char(']'))),
+            str::to_owned,
+        ),
+    )
+    .parse(input)
+}
+
+// dtext           =       NO-WS-CTL /     ; Non white space controls
+//
+//                         %d33-90 /       ; The rest of the US-ASCII
+//                         %d94-126        ;  characters not including "[",
+//                                         ;  "]", or "\"
+fn is_dtext(c: char) -> bool {
+    // also allow non ASCII UTF8 chars, but no control characters
+    matches!(u32::from(c), 33..=90 | 94..=126) || !c.is_ascii()
+}
+
+fn ipv6_address(input: &str) -> IResult<&str, String> {
+    preceded(
+        cfws,
+        map(
+            verify(
+                take_while1(|c: char| c.is_ascii_hexdigit() || matches!(c, ':' | '.')),
+                |address: &str| address.parse::<Ipv6Addr>().is_ok(),
+            ),
+            str::to_owned,
+        ),
+    )
+    .parse(input)
 }
 
 // 4.1. Miscellaneous obsolete tokens
