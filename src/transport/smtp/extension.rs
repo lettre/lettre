@@ -141,7 +141,7 @@ impl ServerInfo {
                 // Skip empty or whitespace-only lines
                 continue;
             };
-            match keyword {
+            match keyword.to_ascii_uppercase().as_str() {
                 "8BITMIME" => {
                     features.insert(Extension::EightBitMime);
                 }
@@ -153,7 +153,7 @@ impl ServerInfo {
                 }
                 "AUTH" => {
                     for mechanism in split {
-                        match mechanism {
+                        match mechanism.to_ascii_uppercase().as_str() {
                             "PLAIN" => {
                                 features.insert(Extension::Authentication(Mechanism::Plain));
                             }
@@ -411,6 +411,16 @@ mod test {
         assert!(server_info2.supports_feature(Extension::EightBitMime));
         assert!(server_info2.supports_auth_mechanism(Mechanism::Plain));
         assert!(!server_info2.supports_feature(Extension::StartTls));
+    }
+
+    #[test]
+    fn test_serverinfo_keyword_case() {
+        let response: Response = "250-me\r\n250-starttls\r\n250 Auth plain\r\n"
+            .parse()
+            .unwrap();
+        let server_info = ServerInfo::from_response(&response).unwrap();
+        assert!(server_info.supports_feature(Extension::StartTls));
+        assert!(server_info.supports_auth_mechanism(Mechanism::Plain));
     }
 
     #[test]
