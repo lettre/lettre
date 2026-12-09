@@ -11,6 +11,9 @@ use std::{
 use email_address::EmailAddress;
 use idna::domain_to_ascii;
 
+/// The longest domain that `email_address` accepts, in bytes.
+const DOMAIN_MAX_LENGTH: usize = 254;
+
 /// Represents an email address with a user and a domain name.
 ///
 /// This type holds a valid email address (_user@domain.tld_) as it was
@@ -167,6 +170,12 @@ impl Address {
     }
 
     pub(super) fn check_domain(domain: &str) -> Result<(), AddressError> {
+        // The address keeps the domain as it was given, while the mapping
+        // makes some characters go away: check the length before it
+        if domain.len() > DOMAIN_MAX_LENGTH {
+            return Err(AddressError::InvalidDomain);
+        }
+
         if domain.contains(is_non_ascii_space_or_control) {
             return Err(AddressError::InvalidDomain);
         }
@@ -199,6 +208,12 @@ impl Address {
     }
 
     fn check_domain_ascii(domain: &str) -> Result<(), AddressError> {
+        // `email_address` takes characters outside of ASCII as they are:
+        // only their mapping tells whether they make a host name
+        if !domain.is_ascii() {
+            return Err(AddressError::InvalidDomain);
+        }
+
         // Address literal: an IP address between brackets
         if let Some(literal) = domain
             .strip_prefix('[')
@@ -428,6 +443,20 @@ mod tests {
 
         // The ASCII characters of a host name are fine
         assert!(Address::new("something", "b\u{fc}cher-2.example").is_ok());
+    }
+
+    #[test]
+    fn domain_only_valid_before_mapping() {
+        // `email_address` takes these as they are (the second one in every
+        // version but 0.2.9), while they are mapped to `a0,b.com`,
+        // `a@b.com` and `1.2.3.4`
+        assert!(Address::new("something", "a\u{1f101}b.com").is_err());
+        assert!(Address::new("something", "a\u{ff20}b.com").is_err());
+        assert!(Address::from_str("something@\u{ff11}.\u{ff12}.\u{ff13}.\u{ff14}").is_err());
+
+        // Soft hyphens go away with the mapping, but not from the address
+        let domain = format!("exa{}mple.com", "\u{ad}".repeat(300));
+        assert!(Address::new("something", domain).is_err());
     }
 
     #[test]
