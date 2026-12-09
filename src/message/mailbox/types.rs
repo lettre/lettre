@@ -685,7 +685,6 @@ mod test {
             "user@[192.0.2.1]",
             "user@[IPv6:2001:db8::1]",
             "user@[2001:db8::1]",
-            "user@[x,y>z]",
             "user@2001:db8::1",
             "user@::ffff:192.0.2.1",
             "user@192.0.2.1",
@@ -715,6 +714,8 @@ mod test {
             "user@[192.0.2.1",
             "user@[a b]",
             "user@[a]b",
+            "user@[x,y>z]",
+            "user@[,x@example.com,]",
         ] {
             assert!(src.parse::<Address>().is_err(), "{src}");
             assert!(src.parse::<Mailbox>().is_err(), "{src}");

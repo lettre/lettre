@@ -4,7 +4,7 @@ use std::{
     error::Error,
     ffi::OsStr,
     fmt::{Display, Formatter, Result as FmtResult},
-    net::IpAddr,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     str::FromStr,
 };
 
@@ -191,18 +191,31 @@ impl Address {
     }
 
     fn check_domain_ascii(domain: &str) -> Result<(), AddressError> {
+        // Address literal: an IP address between brackets
+        if let Some(literal) = domain
+            .strip_prefix('[')
+            .and_then(|literal| literal.strip_suffix(']'))
+        {
+            // The tag of an IPv6 address is optional
+            let ipv6 = match literal.split_at_checked("IPv6:".len()) {
+                Some((tag, ipv6)) if tag.eq_ignore_ascii_case("IPv6:") => ipv6,
+                _ => literal,
+            };
+
+            return if literal.parse::<Ipv4Addr>().is_ok() || ipv6.parse::<Ipv6Addr>().is_ok() {
+                Ok(())
+            } else {
+                Err(AddressError::InvalidDomain)
+            };
+        }
+
         // Domain
         if EmailAddress::is_valid_domain(domain) {
             return Ok(());
         }
 
         // IP
-        let ip = domain
-            .strip_prefix('[')
-            .and_then(|ip| ip.strip_suffix(']'))
-            .unwrap_or(domain);
-
-        if ip.parse::<IpAddr>().is_ok() {
+        if domain.parse::<IpAddr>().is_ok() {
             return Ok(());
         }
 
@@ -385,6 +398,41 @@ mod tests {
         assert!(Address::from_str("something@\u{4f8b}\u{3048}.jp").is_ok());
         assert!(Address::from_str("something@\u{ff45}xample\u{ff0e}com").is_ok());
         assert!(Address::from_str("something@[192.0.2.1]").is_ok());
+    }
+
+    #[test]
+    fn address_literal() {
+        for domain in [
+            "[192.0.2.1]",
+            "[IPv6:2001:db8::1]",
+            "[ipv6:::1]",
+            "[2001:db8::1]",
+            "[::ffff:192.0.2.1]",
+        ] {
+            assert!(Address::new("something", domain).is_ok(), "{domain}");
+            let address = format!("something@{domain}");
+            assert_eq!(Address::from_str(&address).unwrap().domain(), domain);
+        }
+
+        // Not an IP address between the brackets
+        for domain in [
+            "[]",
+            "[example.com]",
+            "[999.0.2.1]",
+            "[IPv6:192.0.2.1]",
+            "[IPv6:]",
+            "[IPv6:example]",
+            "[x@example.com]",
+            "[,x@example.com,]",
+            "[250.250.250.a:@]",
+            "[192.0.2.1",
+            "192.0.2.1]",
+        ] {
+            assert!(Address::new("something", domain).is_err(), "{domain}");
+            // The same goes for a parsed address (#1161)
+            let address = format!("something@{domain}");
+            assert!(Address::from_str(&address).is_err(), "{address}");
+        }
     }
 
     #[test]
