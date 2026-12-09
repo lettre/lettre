@@ -100,6 +100,11 @@ mod sync {
         assert_eq!(&e, email.envelope());
         assert_eq!(m, email.formatted());
 
+        // An id is the name of a file, not a path out of the directory
+        let other = FileTransport::with_envelope(temp_dir().join("other"));
+        let path = temp_dir().join(&id);
+        assert!(other.read(path.to_str().unwrap()).is_err());
+
         remove_file(eml_file).unwrap();
         remove_file(json_file).unwrap();
     }

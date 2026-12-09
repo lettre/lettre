@@ -219,14 +219,31 @@ impl FileTransport {
     pub fn read(&self, email_id: &str) -> Result<(Envelope, Vec<u8>), Error> {
         use std::fs;
 
-        let eml_file = self.path.join(format!("{email_id}.eml"));
+        let eml_file = self.read_path(email_id, "eml")?;
         let eml = fs::read(eml_file).map_err(error::io)?;
 
-        let json_file = self.path.join(format!("{email_id}.json"));
+        let json_file = self.read_path(email_id, "json")?;
         let json = fs::read(json_file).map_err(error::io)?;
         let envelope = serde_json::from_slice(&json).map_err(error::envelope)?;
 
         Ok((envelope, eml))
+    }
+
+    /// The path of a file of the email `email_id`, which has to be the name
+    /// of a file: a path would lead out of the directory of the transport
+    #[cfg(feature = "file-transport-envelope")]
+    fn read_path(&self, email_id: &str, extension: &str) -> Result<PathBuf, Error> {
+        use std::{io, path::Component};
+
+        let file_name = format!("{email_id}.{extension}");
+        let mut components = Path::new(&file_name).components();
+        match (components.next(), components.next()) {
+            (Some(Component::Normal(_)), None) => Ok(self.path.join(file_name)),
+            _ => Err(error::io(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the email id is not a file name",
+            ))),
+        }
     }
 
     fn path(&self, email_id: &Uuid, extension: &str) -> PathBuf {
@@ -268,10 +285,10 @@ where
     #[cfg(feature = "file-transport-envelope")]
     #[cfg_attr(docsrs, doc(cfg(feature = "file-transport-envelope")))]
     pub async fn read(&self, email_id: &str) -> Result<(Envelope, Vec<u8>), Error> {
-        let eml_file = self.inner.path.join(format!("{email_id}.eml"));
+        let eml_file = self.inner.read_path(email_id, "eml")?;
         let eml = E::fs_read(&eml_file).await.map_err(error::io)?;
 
-        let json_file = self.inner.path.join(format!("{email_id}.json"));
+        let json_file = self.inner.read_path(email_id, "json")?;
         let json = E::fs_read(&json_file).await.map_err(error::io)?;
         let envelope = serde_json::from_slice(&json).map_err(error::envelope)?;
 
