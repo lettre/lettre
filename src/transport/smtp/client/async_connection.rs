@@ -7,7 +7,9 @@ use super::async_net::AsyncTokioStream;
 #[cfg(feature = "tracing")]
 use super::escape_crlf;
 #[allow(deprecated)]
-use super::{ClientCodec, MAX_RESPONSE_BYTES, TlsParameters, async_net::AsyncNetworkStream};
+use super::{
+    ClientCodec, MAX_RESPONSE_BYTES, TlsParameters, async_net::AsyncNetworkStream, is_single_line,
+};
 use crate::{
     Envelope,
     transport::smtp::{
@@ -405,8 +407,15 @@ impl AsyncSmtpConnection {
     }
 
     /// Sends an SMTP command
+    ///
+    /// `command` has to be a single line ending in CRLF: anything else is
+    /// refused with an error, without being sent.
     pub async fn command<C: Display>(&mut self, command: C) -> Result<Response, Error> {
-        self.write(command.to_string().as_bytes()).await?;
+        let command = command.to_string();
+        if !is_single_line(&command) {
+            return Err(error::client("the command is not a single line"));
+        }
+        self.write(command.as_bytes()).await?;
         self.read_response().await
     }
 
