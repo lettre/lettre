@@ -19,7 +19,7 @@ is-it-maintained-open-issues = { repository = "lettre/lettre" }
 maintenance = { status = "actively-developed" }
 
 [dependencies]
-email_address = { version = "0.2.1", default-features = false }
+email_address = { version = "0.2.5", default-features = false }
 nom = "8"
 idna = "1"
 

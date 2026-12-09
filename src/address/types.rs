@@ -174,7 +174,19 @@ impl Address {
         Address::check_domain_ascii(domain).or_else(|_| {
             domain_to_ascii(domain)
                 .map_err(|_| AddressError::InvalidDomain)
-                .and_then(|domain| Address::check_domain_ascii(&domain))
+                .and_then(|domain| {
+                    // Only a host name can be internationalized: the mapping
+                    // must not turn the domain into an IP address or an
+                    // address literal
+                    if EmailAddress::is_valid_domain(&domain)
+                        && !domain.starts_with('[')
+                        && domain.parse::<IpAddr>().is_err()
+                    {
+                        Ok(())
+                    } else {
+                        Err(AddressError::InvalidDomain)
+                    }
+                })
         })
     }
 
@@ -355,6 +367,24 @@ mod tests {
         assert_eq!(addr.domain(), "[2606:4700:4700::1111]");
         assert_eq!(addr2.user(), "something");
         assert_eq!(addr2.domain(), "[2606:4700:4700::1111]");
+    }
+
+    #[test]
+    fn address_literal_from_mapping() {
+        // Full width brackets are mapped to `[` and `]` when the domain is
+        // checked as an internationalized one, but they don't make an
+        // address literal
+        assert!(Address::from_str("something@\u{ff3b}192.0.2.1\u{ff3d}").is_err());
+        assert!(Address::new("something", "\u{ff3b}::1\u{ff3d}").is_err());
+        assert!(Address::new("something", "[192.0.2.1\u{ff3d}").is_err());
+        // The same goes for a full width colon, which doesn't make an IPv6
+        // address
+        assert!(Address::new("something", "2001:db8\u{ff1a}:1").is_err());
+
+        // Internationalized host names and address literals are still valid
+        assert!(Address::from_str("something@\u{4f8b}\u{3048}.jp").is_ok());
+        assert!(Address::from_str("something@\u{ff45}xample\u{ff0e}com").is_ok());
+        assert!(Address::from_str("something@[192.0.2.1]").is_ok());
     }
 
     #[test]
