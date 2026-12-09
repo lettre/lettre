@@ -126,6 +126,16 @@ pub(super) fn escape_crlf(string: &str) -> String {
     string.replace("\r\n", "<CRLF>")
 }
 
+/// Whether `command` is a single line, ended by the only line break in it
+///
+/// A line break before its end would have the server read what follows as
+/// another command.
+pub(super) fn is_single_line(command: &str) -> bool {
+    command
+        .strip_suffix("\r\n")
+        .is_some_and(|line| !line.contains(['\r', '\n']))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;

@@ -7,7 +7,7 @@ use std::{
 
 #[cfg(feature = "tracing")]
 use super::escape_crlf;
-use super::{ClientCodec, MAX_RESPONSE_BYTES, NetworkStream, TlsParameters};
+use super::{ClientCodec, MAX_RESPONSE_BYTES, NetworkStream, TlsParameters, is_single_line};
 use crate::{
     address::Envelope,
     transport::smtp::{
@@ -339,8 +339,15 @@ impl SmtpConnection {
     }
 
     /// Sends an SMTP command
+    ///
+    /// `command` has to be a single line ending in CRLF: anything else is
+    /// refused with an error, without being sent.
     pub fn command<C: Display>(&mut self, command: C) -> Result<Response, Error> {
-        self.write(command.to_string().as_bytes())?;
+        let command = command.to_string();
+        if !is_single_line(&command) {
+            return Err(error::client("the command is not a single line"));
+        }
+        self.write(command.as_bytes())?;
         self.read_response()
     }
 
