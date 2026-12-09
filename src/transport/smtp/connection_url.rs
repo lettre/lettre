@@ -70,10 +70,18 @@ impl TransportBuilder for AsyncSmtpTransportBuilder {
 /// Create a new `SmtpTransportBuilder` or `AsyncSmtpTransportBuilder` from a connection URL
 pub(crate) fn from_connection_url<B: TransportBuilder>(connection_url: &str) -> Result<B, Error> {
     let connection_url = Url::parse(connection_url).map_err(error::connection)?;
-    let tls: Option<String> = connection_url
-        .query_pairs()
-        .find(|(k, _)| k == "tls")
-        .map(|(_, v)| v.to_string());
+    let mut tls: Option<String> = None;
+    for (key, value) in connection_url.query_pairs() {
+        if key != "tls" {
+            return Err(error::connection(
+                "unknown parameter, only `tls` is supported",
+            ));
+        }
+        if tls.is_some() {
+            return Err(error::connection("tls parameter set more than once"));
+        }
+        tls = Some(value.into_owned());
+    }
 
     let host = connection_url
         .host_str()

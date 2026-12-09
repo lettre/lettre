@@ -508,5 +508,12 @@ mod tests {
         assert_eq!(builder.info.port, 465);
         assert_eq!(builder.info.credentials, None);
         assert!(matches!(builder.info.tls, Tls::Wrapper(_)));
+
+        // A misspelt or repeated `tls` doesn't go unnoticed
+        assert!(SmtpTransport::from_url("smtp://smtp.example.com?TLS=required").is_err());
+        assert!(
+            SmtpTransport::from_url("smtp://smtp.example.com?tls=required&tls=opportunistic")
+                .is_err()
+        );
     }
 }
