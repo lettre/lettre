@@ -220,6 +220,9 @@ pub enum MultiPartKind {
 /// Create a random MIME boundary.
 /// (Not cryptographically random)
 fn make_boundary() -> String {
+    #[cfg(all(target_family = "wasm", target_os = "unknown"))]
+    crate::message::assert_random_seed();
+
     repeat_with(fastrand::alphanumeric).take(40).collect()
 }
 

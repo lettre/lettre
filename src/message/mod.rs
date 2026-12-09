@@ -671,7 +671,44 @@ impl Default for MessageBuilder {
 /// Create a random message id.
 /// (Not cryptographically random)
 fn make_message_id() -> String {
+    #[cfg(all(target_family = "wasm", target_os = "unknown"))]
+    assert_random_seed();
+
     iter::repeat_with(fastrand::alphanumeric).take(36).collect()
+}
+
+/// Panics if the generator of fastrand on this thread was seeded with the
+/// constant that it falls back to without random data, as it is on
+/// `wasm32-unknown-unknown` without its `js` feature: what it gives is then
+/// the same in every run.
+#[cfg(all(target_family = "wasm", target_os = "unknown"))]
+pub(crate) fn assert_random_seed() {
+    assert!(
+        !seeded_with_constant(),
+        "fastrand has no random data to seed its generator with: enable the \
+         `web` feature of lettre, call `fastrand::seed` with random data, or \
+         set the `Content-Type` of multiparts and the `Message-ID` yourself"
+    );
+}
+
+/// Whether the generator of fastrand on this thread started from the seed
+/// that fastrand 2 uses when it has no random data, fewer than 2^32 numbers
+/// ago: each number adds the same odd number to its state.
+#[cfg(any(test, all(target_family = "wasm", target_os = "unknown")))]
+fn seeded_with_constant() -> bool {
+    const CONSTANT_SEED: u64 = 0x0ef6_f79e_d30b_a75a;
+
+    let mut probe = fastrand::Rng::with_seed(0);
+    probe.u64(..);
+    let step = probe.get_seed();
+    let mut inverse = step;
+    for _ in 0..5 {
+        inverse = inverse.wrapping_mul(2u64.wrapping_sub(step.wrapping_mul(inverse)));
+    }
+    let numbers = fastrand::get_seed()
+        .wrapping_sub(CONSTANT_SEED)
+        .wrapping_mul(inverse);
+    numbers < 1 << 32
 }
 
 #[cfg(test)]
@@ -683,6 +720,20 @@ mod test {
     use super::{
         EmailFormat, Message, MultiPart, SinglePart, header, mailbox::Mailbox, make_message_id,
     };
+
+    #[test]
+    fn fastrand_constant_seed() {
+        fastrand::seed(0x0ef6_f79e_d30b_a75a);
+        assert!(super::seeded_with_constant());
+        for _ in 0..1000 {
+            fastrand::u64(..);
+        }
+        let _ = super::make_message_id();
+        assert!(super::seeded_with_constant());
+
+        fastrand::seed(0x1234_5678_9abc_def0);
+        assert!(!super::seeded_with_constant());
+    }
 
     #[test]
     fn email_missing_originator() {
