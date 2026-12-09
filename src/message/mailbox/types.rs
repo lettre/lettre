@@ -676,4 +676,48 @@ mod test {
             }
         }
     }
+
+    // A mailbox is formatted and parsed again by the address headers, so
+    // every domain that `Address` accepts must be parsed here too
+    #[test]
+    fn parse_address_literal_matches_address() {
+        for addr in [
+            "user@[192.0.2.1]",
+            "user@[IPv6:2001:db8::1]",
+            "user@[2001:db8::1]",
+            "user@[x,y>z]",
+            "user@2001:db8::1",
+            "user@::ffff:192.0.2.1",
+            "user@192.0.2.1",
+            r#""a b"@[192.0.2.1]"#,
+        ] {
+            let address: Address = addr.parse().unwrap();
+            for src in [
+                addr.to_owned(),
+                format!("<{addr}>"),
+                format!("K. <{addr}>"),
+                format!("\"Q, R\" <  {addr}>"),
+            ] {
+                let mailbox: Mailbox = src.parse().unwrap();
+                assert_eq!(mailbox.email, address, "{src}");
+                assert_eq!(mailbox.to_string().parse(), Ok(mailbox), "{src}");
+
+                let mailboxes: Mailboxes = format!("{src}, x@example.com, {src}").parse().unwrap();
+                let addresses: Vec<&Address> = mailboxes.iter().map(|m| &m.email).collect();
+                let other: Address = "x@example.com".parse().unwrap();
+                assert_eq!(addresses, [&address, &other, &address], "{src}");
+            }
+        }
+
+        // Not an IPv6 address, and no domain either
+        for src in [
+            "user@2001:db8",
+            "user@[192.0.2.1",
+            "user@[a b]",
+            "user@[a]b",
+        ] {
+            assert!(src.parse::<Address>().is_err(), "{src}");
+            assert!(src.parse::<Mailbox>().is_err(), "{src}");
+        }
+    }
 }

@@ -767,6 +767,39 @@ mod test {
     }
 
     #[test]
+    fn email_keeps_recipients_with_address_literal() {
+        // The mailbox headers are parsed back to add mailboxes and to build
+        // the envelope, which must not fail because of an address literal
+        let email = Message::builder()
+            .from("nobody@domain.tld".parse().unwrap())
+            .to(Mailbox::new(None, "a@[192.0.2.1]".parse().unwrap()))
+            .to("b@domain.tld".parse().unwrap())
+            .cc(Mailbox::new(
+                Some("C".into()),
+                "c@[IPv6:2001:db8::1]".parse().unwrap(),
+            ))
+            .bcc(Mailbox::new(None, "d@2001:db8::1".parse().unwrap()))
+            .body(String::from("Happy new year!"))
+            .unwrap();
+
+        let recipients: Vec<String> = email
+            .envelope()
+            .to()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            recipients,
+            [
+                "a@[192.0.2.1]",
+                "b@domain.tld",
+                "c@[IPv6:2001:db8::1]",
+                "d@2001:db8::1"
+            ]
+        );
+    }
+
+    #[test]
     fn email_message_no_bcc() {
         // Tue, 15 Nov 1994 08:12:31 GMT
         let date = SystemTime::UNIX_EPOCH + Duration::from_secs(784887151);
