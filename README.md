@@ -56,6 +56,10 @@ Lettre supports all Rust versions released in the last 6 months. At the time of 
 the minimum supported Rust version is 1.85, but this could change at any time either from
 one of our dependencies bumping their MSRV or by a new patch release of lettre.
 
+The `dkim` feature requires Rust 1.88: the `sha2` and `rsa` crates it depends on have a
+higher MSRV than the rest of lettre. Enabling `dkim` therefore raises the effective minimum
+supported Rust version to 1.88.
+
 ## Example
 
 This library requires Rust 1.85 or newer.

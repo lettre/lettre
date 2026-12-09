@@ -94,13 +94,32 @@ jobs:
 
     strategy:
       matrix:
+        # The `dkim` feature pulls in `sha2` 0.11 and `rsa` 0.10, whose MSRVs
+        # (1.88 and 1.87) are above lettre's declared MSRV of 1.85, so the 1.85
+        # entry exercises every feature except `dkim`. The full crate, including
+        # `dkim`, is still covered at the MSRV that `dkim` needs (1.88) and on
+        # stable and beta. `extra_features` is appended to the base feature lists
+        # in `env`, so it is `,dkim` everywhere except the 1.85 entry.
         include:
           - name: stable
             rust: stable
+            extra_features: ',dkim'
           - name: beta
             rust: beta
+            extra_features: ',dkim'
           - name: '1.85'
             rust: '1.85'
+            extra_features: ''
+          - name: '1.88'
+            rust: '1.88'
+            extra_features: ',dkim'
+
+    env:
+      # Base feature lists for the two "all features" test steps below, with
+      # `dkim` left out; each step appends `matrix.extra_features` (`,dkim`, or
+      # nothing), so the 1.85 entry runs the same coverage without `dkim`.
+      ALL_FEATURES_BORING: async-std1,async-std1-rustls,aws-lc-rs,rustls-native-certs,boring-tls,builder,file-transport,file-transport-envelope,hostname,mime03,pool,rustls-native-certs,rustls,sendmail-transport,smtp-transport,tokio1,tokio1-boring-tls,tokio1-rustls,tracing
+      ALL_FEATURES_NATIVE: async-std1,async-std1-rustls,aws-lc-rs,rustls-native-certs,builder,file-transport,file-transport-envelope,hostname,mime03,native-tls,pool,rustls-native-certs,rustls,sendmail-transport,smtp-transport,tokio1,tokio1-native-tls,tokio1-rustls,tracing
 
     steps:
       - name: Checkout
@@ -143,10 +162,10 @@ jobs:
         run: cargo test
 
       - name: Test with all features (-native-tls)
-        run: cargo test --no-default-features --features async-std1,async-std1-rustls,aws-lc-rs,rustls-native-certs,boring-tls,builder,dkim,file-transport,file-transport-envelope,hostname,mime03,pool,rustls-native-certs,rustls,sendmail-transport,smtp-transport,tokio1,tokio1-boring-tls,tokio1-rustls,tracing
+        run: cargo test --no-default-features --features "${{ env.ALL_FEATURES_BORING }}${{ matrix.extra_features }}"
 
       - name: Test with all features (-boring-tls)
-        run: cargo test --no-default-features --features async-std1,async-std1-rustls,aws-lc-rs,rustls-native-certs,builder,dkim,file-transport,file-transport-envelope,hostname,mime03,native-tls,pool,rustls-native-certs,rustls,sendmail-transport,smtp-transport,tokio1,tokio1-native-tls,tokio1-rustls,tracing
+        run: cargo test --no-default-features --features "${{ env.ALL_FEATURES_NATIVE }}${{ matrix.extra_features }}"
 
 #  coverage:
 #    name: Coverage
