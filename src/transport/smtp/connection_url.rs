@@ -70,6 +70,12 @@ impl TransportBuilder for AsyncSmtpTransportBuilder {
 /// Create a new `SmtpTransportBuilder` or `AsyncSmtpTransportBuilder` from a connection URL
 pub(crate) fn from_connection_url<B: TransportBuilder>(connection_url: &str) -> Result<B, Error> {
     let connection_url = Url::parse(connection_url).map_err(error::connection)?;
+    if connection_url.fragment().is_some() {
+        return Err(error::connection(
+            "a fragment (`#`) isn't supported, a `#` in a password has to be encoded as `%23`",
+        ));
+    }
+
     let mut tls: Option<String> = None;
     for (key, value) in connection_url.query_pairs() {
         if key != "tls" {
