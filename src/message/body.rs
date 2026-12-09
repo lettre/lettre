@@ -1,4 +1,4 @@
-use std::{mem, ops::Deref};
+use std::ops::Deref;
 
 use crate::message::header::ContentTransferEncoding;
 
@@ -162,7 +162,7 @@ impl MaybeString {
     /// Encode line endings to CRLF if the variant is `String`
     fn encode_crlf(&mut self) {
         match self {
-            Self::String(string) => in_place_crlf_line_endings(string),
+            Self::String(string) => convert_to_crlf_line_endings(string),
             Self::Binary(_) => {}
         }
     }
@@ -249,46 +249,25 @@ impl Deref for MaybeString {
     }
 }
 
-/// In place conversion to CRLF line endings
-fn in_place_crlf_line_endings(string: &mut String) {
-    let indices = find_all_lf_char_indices(string);
-
-    for i in indices {
-        // this relies on `indices` being in reverse order
-        string.insert(i, '\r');
-    }
-}
-
-/// Find indices to all places where `\r` should be inserted
-/// in order to make `s` have CRLF line endings
-///
-/// The list is reversed, which is more efficient.
-fn find_all_lf_char_indices(s: &str) -> Vec<usize> {
-    let mut indices = Vec::new();
-
-    let mut found_lf = false;
-    for (i, c) in s.char_indices().rev() {
-        if mem::take(&mut found_lf) && c != '\r' {
-            // the previous character was `\n`, but this isn't a `\r`
-            indices.push(i + c.len_utf8());
-        }
-
-        found_lf = c == '\n';
+/// Converts the line endings of `string` to CRLF
+fn convert_to_crlf_line_endings(string: &mut String) {
+    let len = email_encoding::body::crlf::encoded_len(string);
+    if len == string.len() {
+        // Every line already ends in CRLF
+        return;
     }
 
-    if found_lf {
-        // the first character is `\n`
-        indices.push(0);
-    }
-
-    indices
+    let mut converted = String::with_capacity(len);
+    email_encoding::body::crlf::encode(string, &mut converted)
+        .expect("convert the line endings of the body to CRLF");
+    *string = converted;
 }
 
 #[cfg(test)]
 mod test {
     use pretty_assertions::assert_eq;
 
-    use super::{Body, ContentTransferEncoding, in_place_crlf_line_endings};
+    use super::{Body, ContentTransferEncoding, convert_to_crlf_line_endings};
 
     #[test]
     fn seven_bit_detect() {
@@ -551,7 +530,7 @@ mod test {
     fn crlf() {
         let mut string = String::from("Send me a ✉️\nwith\nlettre!\n😀");
 
-        in_place_crlf_line_endings(&mut string);
+        convert_to_crlf_line_endings(&mut string);
         assert_eq!(string, "Send me a ✉️\r\nwith\r\nlettre!\r\n😀");
     }
 
@@ -559,7 +538,7 @@ mod test {
     fn harsh_crlf() {
         let mut string = String::from("\n\nSend me a ✉️\r\n\nwith\n\nlettre!\n\r\n😀");
 
-        in_place_crlf_line_endings(&mut string);
+        convert_to_crlf_line_endings(&mut string);
         assert_eq!(
             string,
             "\r\n\r\nSend me a ✉️\r\n\r\nwith\r\n\r\nlettre!\r\n\r\n😀"
@@ -570,7 +549,16 @@ mod test {
     fn crlf_noop() {
         let mut string = String::from("\r\nSend me a ✉️\r\nwith\r\nlettre!\r\n😀");
 
-        in_place_crlf_line_endings(&mut string);
+        convert_to_crlf_line_endings(&mut string);
         assert_eq!(string, "\r\nSend me a ✉️\r\nwith\r\nlettre!\r\n😀");
+    }
+
+    #[test]
+    fn crlf_bare_cr() {
+        // Only `\n` is a line ending: a `\r` on its own is left as it is
+        let mut string = String::from("\rSend\rme\n\ra ✉️\r\r\n\n\r");
+
+        convert_to_crlf_line_endings(&mut string);
+        assert_eq!(string, "\rSend\rme\r\n\ra ✉️\r\r\n\r\n\r");
     }
 }
