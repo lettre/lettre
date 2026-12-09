@@ -28,8 +28,8 @@
 </div>
 
 <div align="center">
-  <a href="https://deps.rs/crate/lettre/0.11.25">
-    <img src="https://deps.rs/crate/lettre/0.11.25/status.svg"
+  <a href="https://deps.rs/crate/lettre/0.11.26">
+    <img src="https://deps.rs/crate/lettre/0.11.26/status.svg"
       alt="dependency status" />
   </a>
 </div>

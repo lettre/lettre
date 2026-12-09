@@ -1,3 +1,71 @@
+<a name="v0.11.26"></a>
+### v0.11.26 (2026-12-09)
+
+This release fixes security issues in the SMTP and file transports and in the
+message builder. The most serious ones let text that an application passes on
+to lettre send SMTP commands of its own or inject headers, and let a misspelt
+TLS parameter in a connection URL give a transport without TLS. We recommend
+that everyone updates to the latest patch release.
+
+To fix them lettre got stricter in the few places listed in the upgrade notes.
+That technically makes for breaking changes, but we expect most projects not to
+be affected by them.
+
+If you still use the `rustls-tls`, `tokio1-rustls-tls` or
+`async-std1-rustls-tls` features, deprecated since v0.11.14, read the
+[v0.11.14 release notes](#v0.11.14) to migrate away from them: they enable
+`ring`, which this release deprecates.
+
+#### Upgrade notes
+
+* SMTP commands that aren't a single line are refused, including for example a `hello_name` with a line break in it
+* Connection URLs with a query parameter other than `tls`, a second `tls` parameter or a fragment are refused
+* `FileTransport::read` and `AsyncFileTransport::read` refuse an id that, with its extension, isn't a single file name, like one with a path separator in it
+* Addresses are refused when their address literal isn't an IP address, or when their internationalized domain isn't a valid host name
+* On `wasm32-unknown-unknown` and `wasm64-unknown-unknown`, building a multipart message or generating a `Message-ID` panics without the `web` feature: without it, the generator of their boundaries and ids starts from the same seed in every run, which makes them predictable. Enable `web`, call `fastrand::seed` with random data, or set the `Content-Type` of multiparts, boundary included, and the `Message-ID` yourself
+* The `ring` feature is deprecated, as rustls is deprecating its `ring` crypto provider, which has no post-quantum key exchange. Switch to a provider that has it, like `aws-lc-rs`, or bring your own with `rustls-no-provider`, like `rustls-graviola`
+
+#### Security
+
+* Fix SMTP command injection through text passed on to a command, like the argument of `VRFY` or the `hello_name` ([7e8c6d7])
+* Fix header injection through a CR or LF in a header name ([GHSA-78ph-rwjq-v9cp] and [5d95184])
+* Fix header values with control characters that some software takes for line breaks ([1f4431e])
+* Fix predictable MIME boundaries and `Message-ID`s on `wasm32-unknown-unknown` and `wasm64-unknown-unknown`, which let the text of one part of a multipart message add parts of its own ([GHSA-8wxc-r622-4fhx] and [5fe0d81])
+* Fix quadratic time converting the line endings of a body made of many short lines ([GHSA-gmj6-vvh3-fc3j] and [77556cb])
+* Fix connection URLs with a misspelt `tls` parameter or a fragment giving a transport without TLS ([26768d3] and [34aa93f])
+* Fix `STARTTLS` being skipped with servers that announce it in lower case ([3ddb89d])
+* Fix `FileTransport::read` and `AsyncFileTransport::read` reading emails outside of the directory of the transport ([a7e5c91])
+* Fix addresses with an internationalized domain or an address literal that lettre accepted but couldn't read back from the headers, leaving their recipients out of the envelope ([#1161], [7f4e6db], [15fb55d], [5d04b38], [5aecf2f] and [9027107])
+* Fix the encoding of control characters in the values of `MAIL FROM` and `RCPT TO` parameters ([4015119])
+
+#### Misc
+
+* Deprecate the `ring` feature ([386f1ba])
+* Bump minimum supported `email-encoding` to v0.4.4 ([bab2804])
+* Bump minimum supported `email_address` to v0.2.5 ([7f4e6db])
+
+[7e8c6d7]: https://github.com/lettre/lettre/commit/7e8c6d78f9a7b2b1ba827a465638f4b0d3b60e82
+[5d95184]: https://github.com/lettre/lettre/commit/5d9518476d5e8eb78bda82db7fad71302562d1eb
+[1f4431e]: https://github.com/lettre/lettre/commit/1f4431ee79c3a8d3e388ad790bbeb6351ccb3c40
+[5fe0d81]: https://github.com/lettre/lettre/commit/5fe0d818c17b0680139969720bfa40ec0885b8e8
+[77556cb]: https://github.com/lettre/lettre/commit/77556cb3c355b15e0b85bc34a5dd257540aed738
+[26768d3]: https://github.com/lettre/lettre/commit/26768d32ae962c65c8b85df187a1e875e631a617
+[34aa93f]: https://github.com/lettre/lettre/commit/34aa93f1a1845d338fb01d4fed3e187b537c5189
+[3ddb89d]: https://github.com/lettre/lettre/commit/3ddb89dd051ece2c1d17b201abdbb9b440577f8d
+[a7e5c91]: https://github.com/lettre/lettre/commit/a7e5c9119315e1cde8a0bd0763fec0613afd00a9
+[7f4e6db]: https://github.com/lettre/lettre/commit/7f4e6db3b0a369cb167a88e7707171118abcec22
+[15fb55d]: https://github.com/lettre/lettre/commit/15fb55defb47cd6e8265b8871f7ddf74bfecc552
+[5d04b38]: https://github.com/lettre/lettre/commit/5d04b3833ae0a216a274eb8b736b37119c88e9dd
+[5aecf2f]: https://github.com/lettre/lettre/commit/5aecf2f63bf572bab22453b1224d910ae6da0d32
+[9027107]: https://github.com/lettre/lettre/commit/9027107ccd82060c954dd44bda10f8f6c730da56
+[4015119]: https://github.com/lettre/lettre/commit/401511998e93b6ad721c7e20bd628b9654391e9a
+[386f1ba]: https://github.com/lettre/lettre/commit/386f1ba3122771f9838ff1b6b0da2b533abcd00c
+[bab2804]: https://github.com/lettre/lettre/commit/bab280421473c6a4dc6f047949f4e7a3ff65d180
+[#1161]: https://github.com/lettre/lettre/issues/1161
+[GHSA-78ph-rwjq-v9cp]: https://github.com/lettre/lettre/security/advisories/GHSA-78ph-rwjq-v9cp
+[GHSA-8wxc-r622-4fhx]: https://github.com/lettre/lettre/security/advisories/GHSA-8wxc-r622-4fhx
+[GHSA-gmj6-vvh3-fc3j]: https://github.com/lettre/lettre/security/advisories/GHSA-gmj6-vvh3-fc3j
+
 <a name="v0.11.25"></a>
 ### v0.11.25 (2026-12-02)
 
