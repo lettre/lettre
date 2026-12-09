@@ -392,8 +392,13 @@ fn allowed_str(s: &str) -> bool {
     s.bytes().all(allowed_char)
 }
 
+/// Printable US-ASCII characters, space and tab.
+///
+/// The other control characters are encoded like the characters outside of
+/// ASCII: they aren't allowed in a header as they are, and some of them are
+/// taken for a line break by software that splits text into lines.
 const fn allowed_char(c: u8) -> bool {
-    c >= 1 && c <= 9 || c == 11 || c == 12 || c >= 14 && c <= 127
+    c == b'\t' || c >= b' ' && c <= b'~'
 }
 
 #[cfg(test)]
@@ -717,6 +722,21 @@ mod tests {
         assert_eq!(
             headers.to_string(),
             "Subject: Hello! =?utf-8?b?DQo=?= This is \" bad =?utf-8?b?AC4g8J+Riw==?=\r\n"
+        );
+    }
+
+    #[test]
+    fn format_control_characters() {
+        // Control characters are not written as they are, a tab aside
+        let mut headers = Headers::new();
+        headers.insert_raw(HeaderValue::new(
+            HeaderName::new_from_ascii_str("Subject"),
+            "Hello\u{b}X-Header: \u{1f}\u{7f}a tab\tis fine".to_owned(),
+        ));
+
+        assert_eq!(
+            headers.to_string(),
+            "Subject: =?utf-8?b?SGVsbG8LWC1IZWFkZXI6IB9/YQ==?= tab\tis fine\r\n"
         );
     }
 
