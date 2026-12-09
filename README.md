@@ -67,7 +67,15 @@ To use this library, add the following to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-lettre = "0.11"
+lettre = { version = "0.11", default-features = false, features = [
+    "smtp-transport",
+    "pool",
+    "hostname",
+    "builder",
+    "rustls",
+    "aws-lc-rs",
+    "rustls-platform-verifier",
+] }
 ```
 
 ```rust,no_run
