@@ -27,7 +27,7 @@ idna = "1"
 tracing = { version = "0.1.16", default-features = false, features = ["std"], optional = true }
 
 # builder
-httpdate = { version = "1", optional = true }
+jiff = { version = "1", default-features = false, features = ["std"], optional = true }
 mime = { version = "0.3.5", optional = true }
 fastrand = { version = "2.0", optional = true }
 quoted_printable = { version = "0.5", optional = true }
@@ -97,7 +97,7 @@ name = "mailbox_parsing"
 
 [features]
 default = ["smtp-transport", "pool", "native-tls", "hostname", "builder"]
-builder = ["dep:httpdate", "dep:mime", "dep:fastrand", "dep:quoted_printable", "dep:email-encoding"]
+builder = ["dep:jiff", "dep:mime", "dep:fastrand", "dep:quoted_printable", "dep:email-encoding"]
 mime03 = ["dep:mime"]
 
 # transports
