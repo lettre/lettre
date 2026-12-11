@@ -55,11 +55,67 @@ pub(super) fn fws(input: &str) -> IResult<&str, Option<char>> {
     terminated(opt(rfc2234::wsp), take_while(|c| c == ' ' || c == '\t')).parse(input)
 }
 
+// ctext           =       NO-WS-CTL /     ; Non white space controls
+//
+//                         %d33-39 /       ; The rest of the US-ASCII
+//                         %d42-91 /       ;  characters not including "(",
+//                         %d93-126        ;  ")", or "\"
+fn is_ctext(c: char) -> bool {
+    matches!(u32::from(c), 1..=8 | 11 | 12 | 14..=31 | 33..=39 | 42..=91 | 93..=127)
+        // also allow non ASCII UTF8 chars
+        || !c.is_ascii()
+}
+
+// ccontent        =       ctext / quoted-pair / comment
+// comment         =       "(" *([FWS] ccontent) [FWS] ")"
+//
+// Comments nest, so they are scanned with a depth counter instead of a
+// recursive parser, which would overflow the stack on deeply nested input.
+fn comment(input: &str) -> IResult<&str, ()> {
+    let error = || nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Char));
+
+    let mut chars = input.char_indices();
+    if !matches!(chars.next(), Some((_, '('))) {
+        return Err(error());
+    }
+
+    let mut depth = 1_usize;
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Ok((&input[i + 1..], ()));
+                }
+            }
+            '\\' => match chars.next() {
+                Some((_, c)) if matches!(u32::from(c), 1..=9 | 11 | 12 | 14..) => {}
+                _ => return Err(error()),
+            },
+            ' ' | '\t' => {}
+            c if is_ctext(c) => {}
+            _ => return Err(error()),
+        }
+    }
+
+    // unterminated comment
+    Err(error())
+}
+
 // CFWS            =       *([FWS] comment) (([FWS] comment) / FWS)
+//
+// Comments carry no meaning and are skipped. Like white space, they separate
+// words, so `Some(' ')` is returned when only a comment was found.
 pub(super) fn cfws(input: &str) -> IResult<&str, Option<char>> {
-    // TODO: comment are not currently supported, so for now a cfws is
-    // the same as a fws.
-    fws(input)
+    let (mut input, mut ws) = fws(input)?;
+    while let Ok((rest, ())) = comment(input) {
+        let (rest, _) = fws(rest)?;
+        input = rest;
+        ws = ws.or(Some(' '));
+    }
+
+    Ok((input, ws))
 }
 
 // 3.2.4. Atom
@@ -150,7 +206,7 @@ fn quoted_string(input: &str) -> IResult<&str, String> {
 
 // word            =       atom / quoted-string
 fn word(input: &str) -> IResult<&str, String> {
-    alt((quoted_string, atom)).parse(input)
+    preceded(cfws, alt((quoted_string, atom))).parse(input)
 }
 
 // phrase          =       1*word / obs-phrase
@@ -165,7 +221,10 @@ fn phrase(input: &str) -> IResult<&str, String> {
 pub(crate) fn mailbox(input: &str) -> IResult<&str, (Option<String>, (String, String))> {
     delimited(
         take_while(char::is_whitespace),
-        alt((name_addr, map(addr_spec, |addr| (None, addr)))),
+        alt((
+            name_addr,
+            map(terminated(addr_spec, cfws), |addr| (None, addr)),
+        )),
         (take_while(char::is_whitespace), eof),
     )
     .parse(input)
@@ -196,7 +255,10 @@ pub(crate) fn mailbox_list(input: &str) -> IResult<&str, Vec<(Option<String>, (S
                 char(','),
                 take_while(char::is_whitespace),
             ),
-            alt((name_addr, map(addr_spec, |addr| (None, addr)))),
+            alt((
+                name_addr,
+                map(terminated(addr_spec, cfws), |addr| (None, addr)),
+            )),
         ),
         eof,
     )
@@ -283,7 +345,7 @@ fn obs_phrase(input: &str) -> IResult<&str, String> {
         pair(
             word,
             many0(pair(
-                opt(fws),
+                opt(cfws),
                 alt((word, map(char('.'), |c| c.to_string()))),
             )),
         ),
