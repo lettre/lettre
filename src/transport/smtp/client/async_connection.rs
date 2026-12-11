@@ -1,6 +1,9 @@
-use std::{fmt::Display, net::IpAddr, time::Duration};
+use std::{fmt::Display, net::IpAddr, pin::pin, time::Duration};
 
-use futures_util::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use futures_util::{
+    future,
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+};
 
 #[cfg(feature = "tokio1")]
 use super::async_net::AsyncTokioStream;
@@ -21,6 +24,9 @@ use crate::{
         response::{Response, ResponseParser, Severity},
     },
 };
+
+/// How long [`AsyncSmtpConnection::abort`] waits for the reply to QUIT
+const QUIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 macro_rules! try_smtp (
     ($err: expr, $client: ident) => ({
@@ -315,7 +321,10 @@ impl AsyncSmtpConnection {
         // Only try to quit if we are not already broken
         if !self.panic {
             self.panic = true;
-            let _ = self.command(Quit).await;
+            // Whatever the reply to QUIT, the outcome of the transaction is
+            // already known: don't let a server that never answers hold it up
+            let timeout = self.stream.get_ref().sleep(QUIT_TIMEOUT);
+            let _ = future::select(pin!(self.command(Quit)), timeout).await;
         }
         let _ = self.stream.close().await;
     }
