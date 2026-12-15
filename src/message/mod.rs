@@ -800,6 +800,37 @@ mod test {
     }
 
     #[test]
+    fn email_keeps_recipients_with_nul_in_display_name() {
+        // A NUL in a display name must not make the address headers
+        // unparsable, which would drop their recipients from the envelope
+        let email = Message::builder()
+            .from(Mailbox::new(
+                Some("No\0body".into()),
+                "nobody@domain.tld".parse().unwrap(),
+            ))
+            .to("a@domain.tld".parse().unwrap())
+            .to(Mailbox::new(
+                Some("B\0".into()),
+                "b@domain.tld".parse().unwrap(),
+            ))
+            .cc("c@domain.tld".parse().unwrap())
+            .body(String::from("Happy new year!"))
+            .unwrap();
+
+        assert_eq!(
+            email.envelope().from().map(ToString::to_string).as_deref(),
+            Some("nobody@domain.tld")
+        );
+        let recipients: Vec<String> = email
+            .envelope()
+            .to()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(recipients, ["a@domain.tld", "b@domain.tld", "c@domain.tld"]);
+    }
+
+    #[test]
     fn email_message_no_bcc() {
         // Tue, 15 Nov 1994 08:12:31 GMT
         let date = SystemTime::UNIX_EPOCH + Duration::from_secs(784887151);
