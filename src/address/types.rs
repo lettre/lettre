@@ -4,7 +4,7 @@ use std::{
     error::Error,
     ffi::OsStr,
     fmt::{Display, Formatter, Result as FmtResult},
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    net::IpAddr,
     str::FromStr,
 };
 
@@ -214,25 +214,8 @@ impl Address {
             return Err(AddressError::InvalidDomain);
         }
 
-        // Address literal: an IP address between brackets
-        if let Some(literal) = domain
-            .strip_prefix('[')
-            .and_then(|literal| literal.strip_suffix(']'))
-        {
-            // The tag of an IPv6 address is optional
-            let ipv6 = match literal.split_at_checked("IPv6:".len()) {
-                Some((tag, ipv6)) if tag.eq_ignore_ascii_case("IPv6:") => ipv6,
-                _ => literal,
-            };
-
-            return if literal.parse::<Ipv4Addr>().is_ok() || ipv6.parse::<Ipv6Addr>().is_ok() {
-                Ok(())
-            } else {
-                Err(AddressError::InvalidDomain)
-            };
-        }
-
-        // Domain
+        // Host name, or address literal: an IP address between brackets,
+        // where the tag of an IPv6 address is optional
         if EmailAddress::is_valid_domain(domain) {
             return Ok(());
         }
