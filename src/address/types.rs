@@ -4,7 +4,7 @@ use std::{
     error::Error,
     ffi::OsStr,
     fmt::{Display, Formatter, Result as FmtResult},
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    net::IpAddr,
     str::FromStr,
 };
 
@@ -183,9 +183,9 @@ impl Address {
         Address::check_domain_ascii(domain).or_else(|_| {
             // The address keeps the domain as it was given, which the
             // mailbox parser has to read back. The mapping can make an
-            // ASCII character that isn't part of a domain go away: `<`
+            // ASCII character that isn't part of a host name go away: `<`
             // followed by U+0338 is normalized to U+226E
-            if domain.contains(|c: char| c.is_ascii() && c != '.' && !is_ascii_atext(c)) {
+            if domain.contains(|c: char| c.is_ascii() && c != '.' && !is_ascii_host_name_char(c)) {
                 return Err(AddressError::InvalidDomain);
             }
 
@@ -214,25 +214,8 @@ impl Address {
             return Err(AddressError::InvalidDomain);
         }
 
-        // Address literal: an IP address between brackets
-        if let Some(literal) = domain
-            .strip_prefix('[')
-            .and_then(|literal| literal.strip_suffix(']'))
-        {
-            // The tag of an IPv6 address is optional
-            let ipv6 = match literal.split_at_checked("IPv6:".len()) {
-                Some((tag, ipv6)) if tag.eq_ignore_ascii_case("IPv6:") => ipv6,
-                _ => literal,
-            };
-
-            return if literal.parse::<Ipv4Addr>().is_ok() || ipv6.parse::<Ipv6Addr>().is_ok() {
-                Ok(())
-            } else {
-                Err(AddressError::InvalidDomain)
-            };
-        }
-
-        // Domain
+        // Host name, or address literal: an IP address between brackets,
+        // where the tag of an IPv6 address is optional
         if EmailAddress::is_valid_domain(domain) {
             return Ok(());
         }
@@ -320,17 +303,18 @@ impl AsRef<OsStr> for Address {
 ///
 /// The mailbox parser takes the white space around an address as not being
 /// part of it, so an address starting with it would be read back as another
-/// one. `email_address` only rejects these characters up to version 0.2.9.
+/// one. `email_address` takes every character outside of ASCII.
 fn is_non_ascii_space_or_control(c: char) -> bool {
     !c.is_ascii() && (c.is_whitespace() || c.is_control())
 }
 
-/// The ASCII characters that an atom is made of.
+/// The ASCII characters that the labels of a host name are made of:
+/// letters, digits and the hyphen.
 ///
-/// With the dot, they are the only ones of ASCII that the mailbox parser
-/// reads as part of a domain, unless it is an address literal.
-fn is_ascii_atext(c: char) -> bool {
-    c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~".contains(c)
+/// `email_address` takes no other one of ASCII in a domain, unless it is an
+/// address literal.
+fn is_ascii_host_name_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '-'
 }
 
 fn check_address(val: &str) -> Result<usize, AddressError> {
@@ -440,6 +424,9 @@ mod tests {
         assert!(Address::new("something", "a<\u{338}b.com").is_err());
         assert!(Address::from_str("something@a>\u{338}b.com").is_err());
         assert!(Address::new("something", "<\u{ad}\u{338}.com").is_err());
+        // The same goes for `=`, which isn't part of a host name either
+        assert!(Address::new("something", "a=\u{338}b.com").is_err());
+        assert!(Address::new("something", "a_b\u{fc}.com").is_err());
 
         // The ASCII characters of a host name are fine
         assert!(Address::new("something", "b\u{fc}cher-2.example").is_ok());
@@ -447,9 +434,8 @@ mod tests {
 
     #[test]
     fn domain_only_valid_before_mapping() {
-        // `email_address` takes these as they are (the second one in every
-        // version but 0.2.9), while they are mapped to `a0,b.com`,
-        // `a@b.com` and `1.2.3.4`
+        // `email_address` takes these as they are, while they are mapped to
+        // `a0,b.com`, `a@b.com` and `1.2.3.4`
         assert!(Address::new("something", "a\u{1f101}b.com").is_err());
         assert!(Address::new("something", "a\u{ff20}b.com").is_err());
         assert!(Address::from_str("something@\u{ff11}.\u{ff12}.\u{ff13}.\u{ff14}").is_err());
@@ -495,6 +481,26 @@ mod tests {
     }
 
     #[test]
+    fn host_name_characters() {
+        // Only letters, digits and hyphens make the labels of a host name
+        for domain in [
+            "exa_mple.com",
+            "exa!mple.com",
+            "a=b.com",
+            "-a.com",
+            "a-.com",
+        ] {
+            assert!(Address::new("something", domain).is_err(), "{domain}");
+            let address = format!("something@{domain}");
+            assert!(Address::from_str(&address).is_err(), "{address}");
+        }
+
+        assert!(Address::new("something", "exa-mple-2.com").is_ok());
+        assert!(Address::new("something", "xn--bcher-kva.example").is_ok());
+        assert!(Address::new("something", "localhost").is_ok());
+    }
+
+    #[test]
     fn non_ascii_white_space() {
         // NO-BREAK SPACE, NEXT LINE, LINE SEPARATOR and IDEOGRAPHIC SPACE
         for c in ['\u{a0}', '\u{85}', '\u{2028}', '\u{3000}'] {
@@ -503,7 +509,7 @@ mod tests {
             assert!(Address::from_str(&format!("\"some{c}thing\"@example.com")).is_err());
             assert!(Address::new("something", format!("exa{c}mple.com")).is_err());
             assert!(Address::new("something", format!("[192.0.2.1{c}]")).is_err());
-            // `email_address` up to 0.2.9 rejects all of the above by itself
+            // `email_address` takes it like any other character outside of ASCII
             assert!(is_non_ascii_space_or_control(c));
         }
 
