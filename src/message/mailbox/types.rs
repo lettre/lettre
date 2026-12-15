@@ -721,4 +721,28 @@ mod test {
             assert!(src.parse::<Mailbox>().is_err(), "{src}");
         }
     }
+
+    // The address headers parse the Display output of their mailboxes again
+    #[test]
+    fn format_parse_display_name_with_nul() {
+        let mailbox = Mailbox::new(Some("K\0Q".into()), "kayo@example.com".parse().unwrap());
+        assert_eq!(mailbox.to_string(), "\"K\\\0Q\" <kayo@example.com>");
+        assert_eq!(mailbox.to_string().parse(), Ok(mailbox.clone()));
+
+        let mailboxes = Mailboxes::from(mailbox.clone()).with(mailbox.clone());
+        assert_eq!(mailboxes.to_string().parse(), Ok(mailboxes));
+
+        // A quoted-pair of a CR or a LF is still refused
+        for src in [
+            "\"K\\\rQ\" <kayo@example.com>",
+            "\"K\\\nQ\" <kayo@example.com>",
+        ] {
+            assert!(src.parse::<Mailbox>().is_err(), "{src:?}");
+        }
+
+        // A NUL is still refused in the address
+        let src = "\"a\\\0b\"@example.com";
+        assert!(src.parse::<Address>().is_err(), "{src:?}");
+        assert!(src.parse::<Mailbox>().is_err(), "{src:?}");
+    }
 }
