@@ -763,9 +763,9 @@ dependencies = [
 
 [[package]]
 name = "email_address"
-version = "0.2.10"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
+checksum = "4776c70cd7caf4a3f3767b58ec74d35cad0ba67c978d21261046b0ec88e818d2"
 
 [[package]]
 name = "errno"

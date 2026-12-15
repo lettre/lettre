@@ -320,7 +320,7 @@ impl AsRef<OsStr> for Address {
 ///
 /// The mailbox parser takes the white space around an address as not being
 /// part of it, so an address starting with it would be read back as another
-/// one. `email_address` only rejects these characters up to version 0.2.9.
+/// one. `email_address` takes every character outside of ASCII.
 fn is_non_ascii_space_or_control(c: char) -> bool {
     !c.is_ascii() && (c.is_whitespace() || c.is_control())
 }
@@ -447,9 +447,8 @@ mod tests {
 
     #[test]
     fn domain_only_valid_before_mapping() {
-        // `email_address` takes these as they are (the second one in every
-        // version but 0.2.9), while they are mapped to `a0,b.com`,
-        // `a@b.com` and `1.2.3.4`
+        // `email_address` takes these as they are, while they are mapped to
+        // `a0,b.com`, `a@b.com` and `1.2.3.4`
         assert!(Address::new("something", "a\u{1f101}b.com").is_err());
         assert!(Address::new("something", "a\u{ff20}b.com").is_err());
         assert!(Address::from_str("something@\u{ff11}.\u{ff12}.\u{ff13}.\u{ff14}").is_err());
@@ -495,6 +494,26 @@ mod tests {
     }
 
     #[test]
+    fn host_name_characters() {
+        // Only letters, digits and hyphens make the labels of a host name
+        for domain in [
+            "exa_mple.com",
+            "exa!mple.com",
+            "a=b.com",
+            "-a.com",
+            "a-.com",
+        ] {
+            assert!(Address::new("something", domain).is_err(), "{domain}");
+            let address = format!("something@{domain}");
+            assert!(Address::from_str(&address).is_err(), "{address}");
+        }
+
+        assert!(Address::new("something", "exa-mple-2.com").is_ok());
+        assert!(Address::new("something", "xn--bcher-kva.example").is_ok());
+        assert!(Address::new("something", "localhost").is_ok());
+    }
+
+    #[test]
     fn non_ascii_white_space() {
         // NO-BREAK SPACE, NEXT LINE, LINE SEPARATOR and IDEOGRAPHIC SPACE
         for c in ['\u{a0}', '\u{85}', '\u{2028}', '\u{3000}'] {
@@ -503,7 +522,7 @@ mod tests {
             assert!(Address::from_str(&format!("\"some{c}thing\"@example.com")).is_err());
             assert!(Address::new("something", format!("exa{c}mple.com")).is_err());
             assert!(Address::new("something", format!("[192.0.2.1{c}]")).is_err());
-            // `email_address` up to 0.2.9 rejects all of the above by itself
+            // `email_address` takes it like any other character outside of ASCII
             assert!(is_non_ascii_space_or_control(c));
         }
 
