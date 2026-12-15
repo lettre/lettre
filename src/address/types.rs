@@ -183,9 +183,9 @@ impl Address {
         Address::check_domain_ascii(domain).or_else(|_| {
             // The address keeps the domain as it was given, which the
             // mailbox parser has to read back. The mapping can make an
-            // ASCII character that isn't part of a domain go away: `<`
+            // ASCII character that isn't part of a host name go away: `<`
             // followed by U+0338 is normalized to U+226E
-            if domain.contains(|c: char| c.is_ascii() && c != '.' && !is_ascii_atext(c)) {
+            if domain.contains(|c: char| c.is_ascii() && c != '.' && !is_ascii_host_name_char(c)) {
                 return Err(AddressError::InvalidDomain);
             }
 
@@ -308,12 +308,13 @@ fn is_non_ascii_space_or_control(c: char) -> bool {
     !c.is_ascii() && (c.is_whitespace() || c.is_control())
 }
 
-/// The ASCII characters that an atom is made of.
+/// The ASCII characters that the labels of a host name are made of:
+/// letters, digits and the hyphen.
 ///
-/// With the dot, they are the only ones of ASCII that the mailbox parser
-/// reads as part of a domain, unless it is an address literal.
-fn is_ascii_atext(c: char) -> bool {
-    c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~".contains(c)
+/// `email_address` takes no other one of ASCII in a domain, unless it is an
+/// address literal.
+fn is_ascii_host_name_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '-'
 }
 
 fn check_address(val: &str) -> Result<usize, AddressError> {
@@ -423,6 +424,9 @@ mod tests {
         assert!(Address::new("something", "a<\u{338}b.com").is_err());
         assert!(Address::from_str("something@a>\u{338}b.com").is_err());
         assert!(Address::new("something", "<\u{ad}\u{338}.com").is_err());
+        // The same goes for `=`, which isn't part of a host name either
+        assert!(Address::new("something", "a=\u{338}b.com").is_err());
+        assert!(Address::new("something", "a_b\u{fc}.com").is_err());
 
         // The ASCII characters of a host name are fine
         assert!(Address::new("something", "b\u{fc}cher-2.example").is_ok());
