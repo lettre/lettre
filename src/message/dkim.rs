@@ -265,6 +265,11 @@ fn dkim_canonicalize_body(
             while out.ends_with(b"\r\n\r\n") {
                 out.truncate(out.len() - 2);
             }
+            // A body made only of empty lines is canonicalized to the empty
+            // body (RFC 6376 section 3.4.4), not to a single CRLF
+            if out == b"\r\n" {
+                out.clear();
+            }
             Cow::Owned(out)
         }
     }
@@ -581,6 +586,16 @@ cJ5Ku0OTwRtSMaseRPX+T4EfG1Caa/eunPPN4rh+CSup2BVVarOT
             dkim_canonicalize_body(body, DkimCanonicalizationType::Relaxed).into_owned(),
             b" C\r\nD E\r\n F\r\n"
         );
+    }
+
+    #[test]
+    fn test_body_relaxed_canonicalize_empty_lines_only() {
+        for body in [&b"\r\n"[..], b"\r\n\r\n\r\n", b" \t\r\n\r\n"] {
+            assert_eq!(
+                dkim_canonicalize_body(body, DkimCanonicalizationType::Relaxed).into_owned(),
+                b""
+            );
+        }
     }
 
     #[test]
