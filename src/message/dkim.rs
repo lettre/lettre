@@ -358,7 +358,8 @@ fn dkim_canonicalize_headers<'a>(
     let mut covered_headers = Headers::new();
     for name in headers_list {
         if let Some(h) = mail_headers.find_header(name) {
-            let name = dkim_canonicalize_header_tag(name, canonicalization);
+            // `simple` needs the name as it's sent, which `name` may spell in another case
+            let name = dkim_canonicalize_header_tag(h.get_name(), canonicalization);
             covered_headers.insert_raw(HeaderValue::dangerous_new_pre_encoded(
                 HeaderName::new_from_ascii(name.into()).unwrap(),
                 h.get_raw().into(),
@@ -648,6 +649,23 @@ cJ5Ku0OTwRtSMaseRPX+T4EfG1Caa/eunPPN4rh+CSup2BVVarOT
             "dkimtest".to_owned(),
             "example.org".to_owned(),
             signing_key,
+        ));
+        verify_simple_header_signature(&message);
+    }
+
+    #[test]
+    fn test_simple_signature_verifies_with_lowercase_header_names() {
+        let mut message = test_message();
+        let signing_key = DkimSigningKey::new(KEY_RSA, DkimSigningAlgorithm::Rsa).unwrap();
+        message.sign(&DkimConfig::new(
+            "dkimtest".to_owned(),
+            "example.org".to_owned(),
+            signing_key,
+            vec![
+                HeaderName::new_from_ascii_str("from"),
+                HeaderName::new_from_ascii_str("subject"),
+            ],
+            DkimCanonicalization::default(),
         ));
         verify_simple_header_signature(&message);
     }
