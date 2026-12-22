@@ -220,20 +220,31 @@ impl DkimConfig {
     }
 }
 
-/// Create a Headers struct with a Dkim-Signature Header created from given parameters
+/// Create the `DKIM-Signature` header from the given parameters, with an empty `b=` tag
+///
+/// The header is signed in this form, and the signature is then appended to it as is. Folding the
+/// header again with the signature in it would move `b=` to another line, and the `simple`
+/// canonicalization doesn't allow for any change in whitespace.
 fn dkim_header_format(
     config: &DkimConfig,
     timestamp: u64,
     headers_list: &str,
     body_hash: &str,
-    signature: &str,
-) -> Headers {
-    let mut headers = Headers::new();
-    let header_name =
-        dkim_canonicalize_header_tag("DKIM-Signature", config.canonicalization.header);
-    let header_name = HeaderName::new_from_ascii(header_name.into()).unwrap();
-    headers.insert_raw(HeaderValue::new(header_name, format!("v=1; a={signing_algorithm}-sha256; d={domain}; s={selector}; c={canon}; q=dns/txt; t={timestamp}; h={headers_list}; bh={body_hash}; b={signature}",domain=config.domain, selector=config.selector,canon=config.canonicalization,timestamp=timestamp,headers_list=headers_list,body_hash=body_hash,signature=signature,signing_algorithm=config.private_key.get_signing_algorithm())));
-    headers
+) -> HeaderValue {
+    let name = HeaderName::new_from_ascii_str("DKIM-Signature");
+    let tags = format!(
+        "v=1; a={signing_algorithm}-sha256; d={domain}; s={selector}; c={canon}; q=dns/txt; t={timestamp}; h={headers_list}; bh={body_hash};",
+        signing_algorithm = config.private_key.get_signing_algorithm(),
+        domain = config.domain,
+        selector = config.selector,
+        canon = config.canonicalization,
+    );
+    let raw_value = format!("{tags} b=");
+    let encoded_value = format!(
+        "{}\r\n b=",
+        HeaderValue::new(name.clone(), tags).get_encoded()
+    );
+    HeaderValue::dangerous_new_pre_encoded(name, raw_value, encoded_value)
 }
 
 /// Canonicalize the body of an email
@@ -396,15 +407,17 @@ fn dkim_sign_fixed_time(message: &mut Message, dkim_config: &DkimConfig, timesta
     if let DkimCanonicalizationType::Relaxed = dkim_config.canonicalization.header {
         signed_headers_list.make_ascii_lowercase();
     }
-    let dkim_header = dkim_header_format(dkim_config, timestamp, &signed_headers_list, &bh, "");
+    let dkim_header = dkim_header_format(dkim_config, timestamp, &signed_headers_list, &bh);
     let signed_headers = dkim_canonicalize_headers(
         dkim_config.headers.iter().map(AsRef::as_ref),
         headers,
         dkim_config.canonicalization.header,
     );
+    let mut dkim_headers = Headers::new();
+    dkim_headers.insert_raw(dkim_header.clone());
     let canonicalized_dkim_header = dkim_canonicalize_headers(
         ["DKIM-Signature"],
-        &dkim_header,
+        &dkim_headers,
         dkim_config.canonicalization.header,
     );
     let mut hashed_headers = Sha256::new();
@@ -421,22 +434,20 @@ fn dkim_sign_fixed_time(message: &mut Message, dkim_config: &DkimConfig, timesta
             crate::base64::encode(private_key.sign(&hashed_headers).to_bytes())
         }
     };
-    let dkim_header = dkim_header_format(
-        dkim_config,
-        timestamp,
-        &signed_headers_list,
-        &bh,
-        &signature,
-    );
-    message.headers.insert_raw(HeaderValue::new(
-        HeaderName::new_from_ascii_str("DKIM-Signature"),
-        dkim_header.get_raw("DKIM-Signature").unwrap().to_owned(),
-    ));
+    message
+        .headers
+        .insert_raw(HeaderValue::dangerous_new_pre_encoded(
+            HeaderName::new_from_ascii_str("DKIM-Signature"),
+            format!("{}{signature}", dkim_header.get_raw()),
+            format!("{}{signature}", dkim_header.get_encoded()),
+        ));
 }
 
 #[cfg(test)]
 mod test {
     use pretty_assertions::assert_eq;
+    use rsa::{PrivateKey, pkcs1::DecodeRsaPrivateKey, pkcs1v15::Pkcs1v15Sign};
+    use sha2::{Digest, Sha256};
 
     use super::{
         super::{
@@ -583,6 +594,64 @@ cJ5Ku0OTwRtSMaseRPX+T4EfG1Caa/eunPPN4rh+CSup2BVVarOT
         );
     }
 
+    /// Verifies the signature of `message` the way a receiver does with the `simple` header
+    /// canonicalization: from the header lines that were sent, as they were sent
+    fn verify_simple_header_signature(message: &Message) {
+        let formatted = String::from_utf8(message.formatted()).unwrap();
+        let (headers, _body) = formatted.split_once("\r\n\r\n").unwrap();
+        let mut fields: Vec<String> = Vec::new();
+        for line in headers.split("\r\n") {
+            if line.starts_with([' ', '\t']) {
+                let field = fields.last_mut().unwrap();
+                field.push_str("\r\n");
+                field.push_str(line);
+            } else {
+                fields.push(line.to_owned());
+            }
+        }
+        let find = |name: &str| {
+            fields
+                .iter()
+                .find(|field| field.split(':').next().unwrap().eq_ignore_ascii_case(name))
+                .unwrap()
+        };
+
+        let dkim_field = find("DKIM-Signature");
+        let (unsigned_dkim_field, signature) =
+            dkim_field.split_at(dkim_field.rfind(" b=").unwrap() + 3);
+        let (_, signed_names) = unsigned_dkim_field.split_once(" h=").unwrap();
+        let (signed_names, _) = signed_names.split_once(';').unwrap();
+
+        let mut signed = String::new();
+        for name in signed_names.split(':') {
+            signed.push_str(find(name));
+            signed.push_str("\r\n");
+        }
+        signed.push_str(unsigned_dkim_field);
+
+        PrivateKey::from_pkcs1_pem(KEY_RSA)
+            .unwrap()
+            .to_public_key()
+            .verify(
+                Pkcs1v15Sign::new::<Sha256>(),
+                &Sha256::digest(signed),
+                &crate::base64::decode(signature).unwrap(),
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn test_default_config_signature_verifies() {
+        let mut message = test_message();
+        let signing_key = DkimSigningKey::new(KEY_RSA, DkimSigningAlgorithm::Rsa).unwrap();
+        message.sign(&DkimConfig::default_config(
+            "dkimtest".to_owned(),
+            "example.org".to_owned(),
+            signing_key,
+        ));
+        verify_simple_header_signature(&message);
+    }
+
     #[test]
     fn test_signature_rsa_simple() {
         let mut message = test_message();
@@ -622,7 +691,7 @@ cJ5Ku0OTwRtSMaseRPX+T4EfG1Caa/eunPPN4rh+CSup2BVVarOT
                 "DKIM-Signature: v=1; a=rsa-sha256; d=example.org; s=dkimtest;\r\n",
                 " c=simple/simple; q=dns/txt; t=0; h=Date:From:Subject:To;\r\n",
                 " bh=f3Zksdcjqa/xRBwdyFzIXWCcgP7XTgxjCgYsXOMKQl4=;\r\n",
-                " b=NhoIMMAALoSgu5lKAR0+MUQunOWnU7wpF9ORUFtpxq9sGZDo9AX43AMhFemyM5W204jpFwMU6pm7AMR1nOYBdSYye4yUALtvT2nqbJBwSh7JeYu+z22t1RFKp7qQR1il8aSrkbZuNMFHYuSEwW76QtKwcNqP4bQOzS9CzgQp0ABu8qwYPBr/EypykPTfqjtyN+ywrfdqjjGOzTpRGolH0hc3CrAETNjjHbNBgKgucXmXTN7hMRdzqWjeFPxizXwouwNAavFClPG0l33gXVArFWn+CkgA84G/s4zuJiF7QPZR87Pu4pw/vIlSXxH4a42W3tT19v9iBTH7X7ldYegtmQ==\r\n",
+                " b=ayggAiUaj0x4RtDGES7s2ENJ+4ctkPcvkUAXs6BGFzQdCoLFumKpsoUsKXOa9IxgSfvGrCqZp61UYVGJE03EsjWeCL1q10qnB402CIdgm9LzA1k7irb2eI0H9cHVfMBKaPJzddXJLGIb1j+opztYhxO8EDZ3QSH8OVefbTa24YRuMylcbzmsA4IGFw9jCgYp7A+ytgfH/JR9iPSUUhNGoK9tWnCBllBybS1tiuKW2EiaG4h3qxtbLaYN1tqRfmgeoW0vvO7hdVbEBBF9xANreGaXiSr+f/zK+snaPiMm+xVwfRw5z5ojEB7zcxhhre2XF8b+zYC8lr8BLGG9UHM2WQ==\r\n",
                 "\r\n",
                 "test\r\n",
                 "\r\n",
