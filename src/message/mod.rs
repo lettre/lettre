@@ -14,14 +14,23 @@
 //! The easiest way of creating a message, which uses a plain text body.
 //!
 //! ```rust
-//! use lettre::message::{Message, header::ContentType};
+//! use lettre::message::{Mailbox, Message, header::ContentType};
 //!
 //! # use std::error::Error;
 //! # fn main() -> Result<(), Box<dyn Error>> {
 //! let m = Message::builder()
-//!     .from("NoBody <nobody@domain.tld>".parse()?)
-//!     .reply_to("Yuin <yuin@domain.tld>".parse()?)
-//!     .to("Hei <hei@domain.tld>".parse()?)
+//!     .from(Mailbox::new(
+//!         Some("NoBody".to_owned()),
+//!         "nobody@domain.tld".parse()?,
+//!     ))
+//!     .reply_to(Mailbox::new(
+//!         Some("Yuin".to_owned()),
+//!         "yuin@domain.tld".parse()?,
+//!     ))
+//!     .to(Mailbox::new(
+//!         Some("Hei".to_owned()),
+//!         "hei@domain.tld".parse()?,
+//!     ))
 //!     .subject("Happy new year")
 //!     .header(ContentType::TEXT_PLAIN)
 //!     .body(String::from("Be happy!"))?;
@@ -59,13 +68,22 @@
 //!
 //! ```rust
 //! # use std::error::Error;
-//! use lettre::message::{Message, MultiPart, SinglePart, header};
+//! use lettre::message::{Mailbox, Message, MultiPart, SinglePart, header};
 //!
 //! # fn main() -> Result<(), Box<dyn Error>> {
 //! let m = Message::builder()
-//!     .from("NoBody <nobody@domain.tld>".parse()?)
-//!     .reply_to("Yuin <yuin@domain.tld>".parse()?)
-//!     .to("Hei <hei@domain.tld>".parse()?)
+//!     .from(Mailbox::new(
+//!         Some("NoBody".to_owned()),
+//!         "nobody@domain.tld".parse()?,
+//!     ))
+//!     .reply_to(Mailbox::new(
+//!         Some("Yuin".to_owned()),
+//!         "yuin@domain.tld".parse()?,
+//!     ))
+//!     .to(Mailbox::new(
+//!         Some("Hei".to_owned()),
+//!         "hei@domain.tld".parse()?,
+//!     ))
 //!     .subject("Happy new year")
 //!     .multipart(MultiPart::alternative_plain_html(
 //!         String::from("Hello, world! :)"),
@@ -112,7 +130,7 @@
 //! # use std::error::Error;
 //! use std::fs;
 //!
-//! use lettre::message::{Attachment, Body, Message, MultiPart, SinglePart, header};
+//! use lettre::message::{Attachment, Body, Mailbox, Message, MultiPart, SinglePart, header};
 //!
 //! # fn main() -> Result<(), Box<dyn Error>> {
 //! let image = fs::read("docs/lettre.png")?;
@@ -123,9 +141,18 @@
 //! let image_body = Body::new(image);
 //!
 //! let m = Message::builder()
-//!     .from("NoBody <nobody@domain.tld>".parse()?)
-//!     .reply_to("Yuin <yuin@domain.tld>".parse()?)
-//!     .to("Hei <hei@domain.tld>".parse()?)
+//!     .from(Mailbox::new(
+//!         Some("NoBody".to_owned()),
+//!         "nobody@domain.tld".parse()?,
+//!     ))
+//!     .reply_to(Mailbox::new(
+//!         Some("Yuin".to_owned()),
+//!         "yuin@domain.tld".parse()?,
+//!     ))
+//!     .to(Mailbox::new(
+//!         Some("Hei".to_owned()),
+//!         "hei@domain.tld".parse()?,
+//!     ))
 //!     .subject("Happy new year")
 //!     .multipart(
 //!         MultiPart::mixed()
@@ -582,15 +609,25 @@ impl Message {
     /// use lettre::{
     ///     Message,
     ///     message::{
+    ///         Mailbox,
     ///         dkim::{DkimConfig, DkimSigningAlgorithm, DkimSigningKey},
     ///         header::ContentType,
     ///     },
     /// };
     ///
     /// let mut message = Message::builder()
-    ///     .from("Alice <alice@example.org>".parse().unwrap())
-    ///     .reply_to("Bob <bob@example.org>".parse().unwrap())
-    ///     .to("Carla <carla@example.net>".parse().unwrap())
+    ///     .from(Mailbox::new(
+    ///         Some("Alice".to_owned()),
+    ///         "alice@example.org".parse().unwrap(),
+    ///     ))
+    ///     .reply_to(Mailbox::new(
+    ///         Some("Bob".to_owned()),
+    ///         "bob@example.org".parse().unwrap(),
+    ///     ))
+    ///     .to(Mailbox::new(
+    ///         Some("Carla".to_owned()),
+    ///         "carla@example.net".parse().unwrap(),
+    ///     ))
     ///     .subject("Hello")
     ///     .header(ContentType::TEXT_PLAIN)
     ///     .body("Hi there, it's a test email, with utf-8 chars ë!\n\n\n".to_owned())

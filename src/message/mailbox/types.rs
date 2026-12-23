@@ -40,6 +40,21 @@ use crate::address::{Address, AddressError};
 /// # Ok(())
 /// # }
 /// ```
+///
+/// Avoid building that string out of a name you don't control, for example
+/// with `format!("{name} <{email}>")`. A name with special characters, such as
+/// commas or quotes, may fail to parse or come out changed. Use
+/// [`Mailbox::new`], which takes the name as it is:
+///
+/// ```
+/// # use lettre::message::Mailbox;
+/// # use std::error::Error;
+/// # fn main() -> Result<(), Box<dyn Error>> {
+/// let name = "Smith, John".to_owned();
+/// let mailbox = Mailbox::new(Some(name), "example@email.com".parse()?);
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, PartialOrd, Ord, PartialEq, Eq, Hash)]
 pub struct Mailbox {
     /// The name associated with the address.
