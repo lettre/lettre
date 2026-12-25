@@ -1,5 +1,7 @@
 use std::{
-    fmt, io, mem,
+    fmt,
+    future::Future,
+    io, mem,
     net::{IpAddr, SocketAddr},
     pin::Pin,
     task::{Context, Poll},
@@ -121,6 +123,33 @@ impl AsyncNetworkStream {
             #[cfg(feature = "async-std1-rustls")]
             InnerAsyncNetworkStream::AsyncStd1Rustls(s) => s.get_ref().0.peer_addr(),
             InnerAsyncNetworkStream::None => Err(closed()),
+        }
+    }
+
+    /// Waits for `duration` on the runtime this stream belongs to
+    pub(super) fn sleep(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        match &self.inner {
+            #[cfg(feature = "tokio1")]
+            InnerAsyncNetworkStream::Tokio1Tcp(_) => Box::pin(tokio1_crate::time::sleep(duration)),
+            #[cfg(feature = "tokio1-native-tls")]
+            InnerAsyncNetworkStream::Tokio1NativeTls(_) => {
+                Box::pin(tokio1_crate::time::sleep(duration))
+            }
+            #[cfg(feature = "tokio1-rustls")]
+            InnerAsyncNetworkStream::Tokio1Rustls(_) => {
+                Box::pin(tokio1_crate::time::sleep(duration))
+            }
+            #[cfg(feature = "tokio1-boring-tls")]
+            InnerAsyncNetworkStream::Tokio1BoringTls(_) => {
+                Box::pin(tokio1_crate::time::sleep(duration))
+            }
+            #[cfg(feature = "async-std1")]
+            InnerAsyncNetworkStream::AsyncStd1Tcp(_) => Box::pin(async_std::task::sleep(duration)),
+            #[cfg(feature = "async-std1-rustls")]
+            InnerAsyncNetworkStream::AsyncStd1Rustls(_) => {
+                Box::pin(async_std::task::sleep(duration))
+            }
+            InnerAsyncNetworkStream::None => Box::pin(std::future::ready(())),
         }
     }
 
