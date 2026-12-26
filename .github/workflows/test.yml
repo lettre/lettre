@@ -16,7 +16,7 @@ env:
 
 jobs:
   rustfmt:
-    name: rustfmt / nightly-2025-03-20
+    name: rustfmt / nightly-2026-12-26
     runs-on: ubuntu-26.04
 
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: nightly-2025-03-20
+          toolchain: nightly-2026-12-26
           components: rustfmt
 
       - name: cargo fmt
