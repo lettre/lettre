@@ -6,6 +6,9 @@ on:
     branches:
       - master
 
+permissions:
+  contents: read
+
 env:
   RUSTFLAGS: "--cfg lettre_ignore_tls_mismatch"
   RUSTDOCFLAGS: "--cfg lettre_ignore_tls_mismatch"
