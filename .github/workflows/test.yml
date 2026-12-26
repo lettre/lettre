@@ -14,7 +14,7 @@ env:
 jobs:
   rustfmt:
     name: rustfmt / nightly-2025-03-20
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout
@@ -30,7 +30,7 @@ jobs:
 
   clippy:
     name: clippy / stable
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout
@@ -46,7 +46,7 @@ jobs:
 
   check:
     name: check / stable
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout
@@ -66,7 +66,7 @@ jobs:
 
   check-android:
     name: check / android
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout
@@ -90,7 +90,7 @@ jobs:
 
   test:
     name: test / ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     strategy:
       matrix:
