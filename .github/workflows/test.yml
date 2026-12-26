@@ -25,10 +25,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install rust
-        run: |
-          rustup default nightly-2025-03-20
-          rustup component add rustfmt
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2025-03-20
+          components: rustfmt
 
       - name: cargo fmt
         run: cargo fmt --all -- --check
@@ -43,10 +44,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install rust
-        run: |
-          rustup update --no-self-update stable
-          rustup component add clippy
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          components: clippy
 
       - name: Run clippy
         run: cargo clippy --all-features --all-targets -- -D warnings
@@ -61,8 +63,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install rust
-        run: rustup update --no-self-update stable
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
 
       - name: Setup cache
         uses: Swatinem/rust-cache@v2
@@ -83,10 +87,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install rust
-        run: |
-          rustup update --no-self-update stable
-          rustup target add aarch64-linux-android
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
 
       - name: Setup cache
         uses: Swatinem/rust-cache@v2
@@ -138,10 +143,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install rust
-        run: |
-          rustup default ${{ matrix.rust }}
-          rustup update --no-self-update ${{ matrix.rust }}
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.rust }}
 
       - name: Setup cache
         uses: Swatinem/rust-cache@v2
