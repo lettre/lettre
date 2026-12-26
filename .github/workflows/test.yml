@@ -197,9 +197,15 @@ jobs:
         run: smtp-sink 2525 1000&
 
       - name: Install coredns
+        env:
+          COREDNS_VERSION: 1.14.2
+          COREDNS_SHA256: 2f08896df9d28ea0cd2294037e6d66e82f996b504e4901b791be8a3ae042029b
         run: |
-          wget -q https://github.com/coredns/coredns/releases/download/v1.14.2/coredns_1.14.2_linux_amd64.tgz
-          tar xzf coredns_1.14.2_linux_amd64.tgz
+          set -euo pipefail
+          archive="coredns_${COREDNS_VERSION}_linux_amd64.tgz"
+          wget -q "https://github.com/coredns/coredns/releases/download/v${COREDNS_VERSION}/${archive}"
+          echo "${COREDNS_SHA256}  ${archive}" | sha256sum --check
+          tar xzf "$archive"
 
       - name: Start coredns
         run: |
