@@ -1,3 +1,61 @@
+<a name="v0.11.27"></a>
+### v0.11.27 (2026-12-27)
+
+This release switches the message builder from `fastrand` to `getrandom`: MIME
+boundaries and `Message-ID`s are now generated from the system source of
+cryptographic randomness instead of a non-cryptographic RNG, ensuring that
+`Message-ID`s are unique and that MIME boundaries cannot be guessed or
+collided with.
+
+The `dkim` dependencies `rsa`, `sha2` and `ed25519-dalek` have been upgraded
+to their latest major releases, clearing [RUSTSEC-2023-0071] and
+[RUSTSEC-2026-0620]. Because the new versions of these dependencies have a
+higher MSRV, `dkim` now requires Rust 1.88, while the MSRV of the rest of
+lettre stays at 1.85.
+
+We also now recommend `rustls` over `native-tls` as the TLS backend, and plan
+to make it the default in lettre v0.12. If you currently use `native-tls` and
+would like to switch to `rustls` already, replace `native-tls` or
+`tokio1-native-tls` with `rustls`, `tokio1-rustls` or `async-std1-rustls`, and
+enable a [crypto backend] such as `aws-lc-rs` along with a [verifier] such as
+`rustls-platform-verifier`.
+
+#### Upgrade notes
+
+* The `dkim` feature requires Rust 1.88, while the MSRV of the rest stays at 1.85 ([0cb021a])
+* Addresses are refused when a label of their domain holds an ASCII character that isn't a letter, a digit or a hyphen ([1524bec] and [35c3709])
+* On `wasm32-unknown-unknown` and `wasm64-unknown-unknown`, the `builder` feature now fails to compile without the `web` feature: `getrandom` has no default source of randomness on these targets, so you must either enable `web` (to use JavaScript's `crypto.getRandomValues` via `getrandom/wasm_js`) or configure a [`getrandom` backend] ([d7cfe5c])
+
+#### Bug Fixes
+
+* Read MIME boundaries and `Message-ID`s from the system source of randomness instead of `fastrand` ([d7cfe5c])
+
+#### Misc
+
+* Upgrade `email_address` to v0.3 ([1524bec])
+* Upgrade `sha2` to v0.11 and `rsa` to v0.10 ([53e19fc])
+* Upgrade `ed25519-dalek` to v3 ([32586db])
+* Introduce the `rustls` backend before `native-tls` in the docs ([e05be4d])
+* Recommend `rustls` with `aws-lc-rs` in the README example ([aa06d39])
+* Drop the unused `glob` and `walkdir` dev-dependencies ([4af521b])
+* Update the `maud_html` example to Maud v0.28 ([3d0bf1a])
+
+[0cb021a]: https://github.com/lettre/lettre/commit/0cb021ac0f0bd542df31d2e205b246f4eac81fca
+[1524bec]: https://github.com/lettre/lettre/commit/1524bec34d0e6a0b6a7c08d34b116d3f0c900d64
+[35c3709]: https://github.com/lettre/lettre/commit/35c370901f03f3ec28372c7d8c08d95e31e03f5e
+[d7cfe5c]: https://github.com/lettre/lettre/commit/d7cfe5c6d75180c3ca96391a82a053c11bafbdb5
+[53e19fc]: https://github.com/lettre/lettre/commit/53e19fc321483e3c5bb6cbde5c1c8210f084ea04
+[32586db]: https://github.com/lettre/lettre/commit/32586db0484890c983775018aa7acd220acd7a37
+[e05be4d]: https://github.com/lettre/lettre/commit/e05be4dc336c1a6d428dd5a3aeed0d1221758660
+[aa06d39]: https://github.com/lettre/lettre/commit/aa06d3967a5e36c8b071132e46799ccb0077becc
+[4af521b]: https://github.com/lettre/lettre/commit/4af521b720c9b93b486cefd846535189febc792d
+[3d0bf1a]: https://github.com/lettre/lettre/commit/3d0bf1aff2e117665b84a9ef95e7bce492ef999d
+[RUSTSEC-2023-0071]: https://rustsec.org/advisories/RUSTSEC-2023-0071
+[RUSTSEC-2026-0620]: https://rustsec.org/advisories/RUSTSEC-2026-0620
+[crypto backend]: https://docs.rs/lettre/0.11.27/lettre/index.html#rustls-crypto-backends
+[verifier]: https://docs.rs/lettre/0.11.27/lettre/index.html#rustls-certificate-verification-backend
+[`getrandom` backend]: https://docs.rs/getrandom/0.4/getrandom/#webassembly-support
+
 <a name="v0.11.26"></a>
 ### v0.11.26 (2026-12-09)
 
