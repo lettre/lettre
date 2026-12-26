@@ -61,8 +61,8 @@ jobs:
           restore-keys: |
             clippy-${{ runner.arch }}-
 
-      - name: Run clippy
-        run: cargo clippy --all-features --all-targets -- -D warnings
+      - name: cargo clippy
+        run: cargo clippy --locked --all-features --all-targets -- -D warnings
 
   check:
     name: check / stable
@@ -95,8 +95,8 @@ jobs:
         with:
           tool: cargo-hack@0.6.48
 
-      - name: Check with cargo hack
-        run: cargo hack check --feature-powerset --depth 3 --at-least-one-of aws-lc-rs,ring,rustls-no-provider --at-least-one-of rustls-native-certs,webpki-roots
+      - name: cargo hack
+        run: cargo hack check --locked --feature-powerset --depth 3 --at-least-one-of aws-lc-rs,ring,rustls-no-provider --at-least-one-of rustls-native-certs,webpki-roots
 
   check-android:
     name: check / android
@@ -125,13 +125,13 @@ jobs:
           restore-keys: |
             android-${{ runner.arch }}-
 
-      - name: Check
+      - name: cargo check
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
           NDK_BIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android21-clang"
           export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
-          cargo check --target aarch64-linux-android --no-default-features --features builder,smtp-transport,tokio1-rustls,aws-lc-rs,rustls-platform-verifier
+          cargo check --locked --target aarch64-linux-android --no-default-features --features builder,smtp-transport,tokio1-rustls,aws-lc-rs,rustls-platform-verifier
 
   test:
     name: test / ${{ matrix.name }}
@@ -210,17 +210,17 @@ jobs:
       - name: Install dkimverify
         run: sudo apt -y install python3-dkim
 
-      - name: Test with no default features
-        run: cargo test --no-default-features
+      - name: cargo test (no default features)
+        run: cargo test --locked --no-default-features
 
-      - name: Test with default features
-        run: cargo test
+      - name: cargo test (default features)
+        run: cargo test --locked
 
-      - name: Test with all features (-native-tls)
-        run: cargo test --no-default-features --features "${{ env.ALL_FEATURES_BORING }}${{ matrix.extra_features }}"
+      - name: cargo test (all features, -native-tls)
+        run: cargo test --locked --no-default-features --features "${{ env.ALL_FEATURES_BORING }}${{ matrix.extra_features }}"
 
-      - name: Test with all features (-boring-tls)
-        run: cargo test --no-default-features --features "${{ env.ALL_FEATURES_NATIVE }}${{ matrix.extra_features }}"
+      - name: cargo test (all features, -boring-tls)
+        run: cargo test --locked --no-default-features --features "${{ env.ALL_FEATURES_NATIVE }}${{ matrix.extra_features }}"
 
 #  coverage:
 #    name: Coverage
