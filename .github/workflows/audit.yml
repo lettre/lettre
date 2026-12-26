@@ -1,4 +1,5 @@
 name: Security audit
+
 on:
   schedule:
     - cron: '0 0 * * *'
@@ -8,11 +9,24 @@ permissions:
 
 jobs:
   audit:
+    name: cargo audit
     runs-on: ubuntu-26.04
+
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions-rs/audit-check@v1
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@master
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          toolchain: stable
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: cargo audit
+        run: cargo audit
