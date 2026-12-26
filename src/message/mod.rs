@@ -203,7 +203,7 @@
 //! ```
 //! </details>
 
-use std::{io::Write, iter, time::SystemTime};
+use std::{io::Write, time::SystemTime};
 
 pub use attachment::Attachment;
 pub use body::{Body, IntoBody, MaybeString};
@@ -352,7 +352,7 @@ impl MessageBuilder {
     /// Should generally be inserted by the mail relay.
     ///
     /// If `None` is provided, an id of the form `<RANDOM@HOSTNAME>` is
-    /// generated: 36 random alphanumeric characters and the host name of the
+    /// generated: 36 random characters and the host name of the
     /// system, or `localhost` when it can't be read or the `hostname`
     /// feature is off. A given id is used as it is and has to include the
     /// angle brackets.
@@ -669,70 +669,65 @@ impl Default for MessageBuilder {
 }
 
 /// Create a random message id.
-/// (Not cryptographically random)
 fn make_message_id() -> String {
-    #[cfg(all(target_family = "wasm", target_os = "unknown"))]
-    assert_random_seed();
-
-    iter::repeat_with(fastrand::alphanumeric).take(36).collect()
+    // RFC 5322 §3.6.4 requires the message id to be globally unique.
+    random_alphanumeric(36)
 }
 
-/// Panics if the generator of fastrand on this thread was seeded with the
-/// constant that it falls back to without random data, as it is on
-/// `wasm32-unknown-unknown` without its `js` feature: what it gives is then
-/// the same in every run.
-#[cfg(all(target_family = "wasm", target_os = "unknown"))]
-pub(crate) fn assert_random_seed() {
-    assert!(
-        !seeded_with_constant(),
-        "fastrand has no random data to seed its generator with: enable the \
-         `web` feature of lettre, call `fastrand::seed` with random data, or \
-         set the `Content-Type` of multiparts and the `Message-ID` yourself"
-    );
-}
+/// A string of `len` characters from the 64-character alphabet
+/// `A-Z a-z 0-9 - _`, read from the system source of randomness.
+///
+/// Panics if `len` exceeds 64, or if the system gives no random
+/// data.
+pub(crate) fn random_alphanumeric(len: usize) -> String {
+    const ALPHANUMERIC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-/// Whether the generator of fastrand on this thread started from the seed
-/// that fastrand 2 uses when it has no random data, fewer than 2^32 numbers
-/// ago: each number adds the same odd number to its state.
-#[cfg(any(test, all(target_family = "wasm", target_os = "unknown")))]
-fn seeded_with_constant() -> bool {
-    const CONSTANT_SEED: u64 = 0x0ef6_f79e_d30b_a75a;
+    let mut buf = [0u8; 64];
+    assert!(len <= buf.len(), "random_alphanumeric: {len} exceeds 64");
+    getrandom::fill(&mut buf).unwrap_or_else(|e| {
+        panic!(
+            "no random data to make a random value of {len} characters \
+             with ({e}): set the `Content-Type` of multiparts and the \
+             `Message-ID` yourself, or on wasm32-unknown-unknown and \
+             wasm64-unknown-unknown use a host that provides \
+             `crypto.getRandomValues`"
+        )
+    });
 
-    let mut probe = fastrand::Rng::with_seed(0);
-    probe.u64(..);
-    let step = probe.get_seed();
-    let mut inverse = step;
-    for _ in 0..5 {
-        inverse = inverse.wrapping_mul(2u64.wrapping_sub(step.wrapping_mul(inverse)));
+    let mut out = String::with_capacity(len);
+    for &byte in &buf[..len] {
+        out.push(ALPHANUMERIC[(byte % 64) as usize] as char);
     }
-    let numbers = fastrand::get_seed()
-        .wrapping_sub(CONSTANT_SEED)
-        .wrapping_mul(inverse);
-    numbers < 1 << 32
+    out
 }
 
 #[cfg(test)]
 mod test {
-    use std::time::{Duration, SystemTime};
+    use std::{
+        collections::HashSet,
+        time::{Duration, SystemTime},
+    };
 
     use pretty_assertions::assert_eq;
 
     use super::{
         EmailFormat, Message, MultiPart, SinglePart, header, mailbox::Mailbox, make_message_id,
+        random_alphanumeric,
     };
 
     #[test]
-    fn fastrand_constant_seed() {
-        fastrand::seed(0x0ef6_f79e_d30b_a75a);
-        assert!(super::seeded_with_constant());
+    fn test_random_alphanumeric() {
+        let mut values = HashSet::new();
         for _ in 0..1000 {
-            fastrand::u64(..);
+            let value = random_alphanumeric(40);
+            assert_eq!(40, value.len());
+            assert!(
+                value
+                    .bytes()
+                    .all(|byte| { byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' })
+            );
+            assert!(values.insert(value));
         }
-        let _ = super::make_message_id();
-        assert!(super::seeded_with_constant());
-
-        fastrand::seed(0x1234_5678_9abc_def0);
-        assert!(!super::seeded_with_constant());
     }
 
     #[test]
@@ -957,7 +952,7 @@ mod test {
 
     #[test]
     fn test_make_message_id() {
-        let mut ids = std::collections::HashSet::with_capacity(10);
+        let mut ids = HashSet::with_capacity(10);
         for _ in 0..1000 {
             ids.insert(make_message_id());
         }

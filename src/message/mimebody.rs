@@ -1,4 +1,4 @@
-use std::{io::Write, iter::repeat_with};
+use std::io::Write;
 
 use mime::Mime;
 
@@ -218,12 +218,10 @@ pub enum MultiPartKind {
 }
 
 /// Create a random MIME boundary.
-/// (Not cryptographically random)
 fn make_boundary() -> String {
-    #[cfg(all(target_family = "wasm", target_os = "unknown"))]
-    crate::message::assert_random_seed();
-
-    repeat_with(fastrand::alphanumeric).take(40).collect()
+    // RFC 2046 §5.1.1 requires the boundary delimiter to not appear
+    // inside any of the encapsulated parts.
+    crate::message::random_alphanumeric(40)
 }
 
 impl MultiPartKind {
@@ -477,6 +475,8 @@ impl EmailFormat for MultiPart {
 
 #[cfg(test)]
 mod test {
+    use std::collections::HashSet;
+
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -780,7 +780,7 @@ mod test {
 
     #[test]
     fn test_make_boundary() {
-        let mut boundaries = std::collections::HashSet::with_capacity(10);
+        let mut boundaries = HashSet::with_capacity(10);
         for _ in 0..1000 {
             boundaries.insert(make_boundary());
         }
