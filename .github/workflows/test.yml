@@ -50,6 +50,17 @@ jobs:
           toolchain: stable
           components: clippy
 
+      - name: Cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: clippy-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            clippy-${{ runner.arch }}-
+
       - name: Run clippy
         run: cargo clippy --all-features --all-targets -- -D warnings
 
@@ -68,8 +79,16 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Setup cache
-        uses: Swatinem/rust-cache@v2
+      - name: Cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: check-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            check-${{ runner.arch }}-
 
       - name: Install cargo hack
         run: cargo install cargo-hack --debug
@@ -93,8 +112,16 @@ jobs:
           toolchain: stable
           targets: aarch64-linux-android
 
-      - name: Setup cache
-        uses: Swatinem/rust-cache@v2
+      - name: Cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: android-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            android-${{ runner.arch }}-
 
       - name: Check
         run: |
@@ -148,8 +175,16 @@ jobs:
         with:
           toolchain: ${{ matrix.rust }}
 
-      - name: Setup cache
-        uses: Swatinem/rust-cache@v2
+      - name: Cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: test-${{ matrix.rust }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            test-${{ matrix.rust }}-${{ runner.arch }}-
 
       - name: Install postfix
         run: |
