@@ -29,7 +29,7 @@ tracing = { version = "0.1.16", default-features = false, features = ["std"], op
 # builder
 httpdate = { version = "1", optional = true }
 mime = { version = "0.3.5", optional = true }
-fastrand = { version = "2.0", optional = true }
+getrandom = { version = "0.4", optional = true }
 quoted_printable = { version = "0.5", optional = true }
 base64 = { version = "0.23", optional = true }
 email-encoding = { version = "0.4.4", optional = true }
@@ -97,7 +97,7 @@ name = "mailbox_parsing"
 
 [features]
 default = ["smtp-transport", "pool", "native-tls", "hostname", "builder"]
-builder = ["dep:httpdate", "dep:mime", "dep:fastrand", "dep:quoted_printable", "dep:email-encoding"]
+builder = ["dep:httpdate", "dep:mime", "dep:getrandom", "dep:quoted_printable", "dep:email-encoding"]
 mime03 = ["dep:mime"]
 
 # transports
@@ -135,7 +135,7 @@ tokio1-boring-tls = ["tokio1", "boring-tls", "dep:tokio1_boring"]
 dkim = ["dep:base64", "dep:sha2", "dep:rsa", "dep:ed25519-dalek"]
 
 # wasm support
-web = ["dep:web-time", "fastrand?/js"]
+web = ["dep:web-time", "getrandom?/wasm_js"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(lettre_ignore_tls_mismatch)'] }
