@@ -90,8 +90,10 @@ jobs:
           restore-keys: |
             check-${{ runner.arch }}-
 
-      - name: Install cargo hack
-        run: cargo install cargo-hack --debug
+      - name: cargo-hack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-hack@0.6.48
 
       - name: Check with cargo hack
         run: cargo hack check --feature-powerset --depth 3 --at-least-one-of aws-lc-rs,ring,rustls-no-provider --at-least-one-of rustls-native-certs,webpki-roots
