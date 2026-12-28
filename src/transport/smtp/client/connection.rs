@@ -366,7 +366,7 @@ impl SmtpConnection {
 
     /// Gets the SMTP response
     pub fn read_response(&mut self) -> Result<Response, Error> {
-        let mut buffer = String::with_capacity(100);
+        let mut buffer = Vec::with_capacity(100);
         let mut parser = ResponseParser::default();
 
         while self.read_response_line(&mut buffer)? {
@@ -389,21 +389,22 @@ impl SmtpConnection {
     /// memory without bound.
     ///
     /// Returns `false` at the end of the stream.
-    fn read_response_line(&mut self, buffer: &mut String) -> Result<bool, Error> {
+    fn read_response_line(&mut self, buffer: &mut Vec<u8>) -> Result<bool, Error> {
         let limit = MAX_RESPONSE_BYTES - buffer.len();
         if limit == 0 {
             return Err(error::response("SMTP response too large"));
         }
 
-        let mut line = Vec::new();
+        let start = buffer.len();
         let read = (&mut self.stream)
             .take(limit as u64)
-            .read_until(b'\n', &mut line)
+            .read_until(b'\n', buffer)
             .map_err(error::network)?;
         if read == 0 {
             // EOF
             return Ok(false);
         }
+        let line = &buffer[start..];
         if !line.ends_with(b"\n") {
             return Err(error::response(if line.len() >= limit {
                 "SMTP response too large"
@@ -412,12 +413,9 @@ impl SmtpConnection {
                 "incomplete response"
             }));
         }
-        let line = std::str::from_utf8(&line).map_err(error::response)?;
 
         #[cfg(feature = "tracing")]
-        tracing::debug!("<< {}", escape_crlf(line));
-
-        buffer.push_str(line);
+        tracing::debug!("<< {}", escape_crlf(&String::from_utf8_lossy(line)));
         Ok(true)
     }
 
