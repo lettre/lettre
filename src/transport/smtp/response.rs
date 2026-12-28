@@ -153,9 +153,9 @@ impl FromStr for Response {
     type Err = Error;
 
     fn from_str(s: &str) -> result::Result<Response, Error> {
-        parse_response(s)
+        parse_response(s.as_bytes())
             .map(|(_, r)| r)
-            .map_err(|e| error::response(e.to_owned()))
+            .map_err(|e| error::response(e.map_input(lossy)))
     }
 }
 
@@ -193,6 +193,7 @@ impl Response {
     }
 
     /// Server response string (array of lines)
+    /// Invalid UTF-8 in server replies is displayed with replacement characters.
     pub fn message(&self) -> impl Iterator<Item = &str> {
         self.message.iter().map(String::as_str)
     }
@@ -245,7 +246,13 @@ impl Response {
 
 // Parsers (originally from tokio-smtp)
 
-fn parse_code(i: &str) -> IResult<&str, Code> {
+/// Decodes reply text, replacing what isn't UTF-8. A badly encoded text must
+/// not keep the client from reading the reply code.
+fn lossy(text: &[u8]) -> String {
+    String::from_utf8_lossy(text).into_owned()
+}
+
+fn parse_code(i: &[u8]) -> IResult<&[u8], Code> {
     let (i, severity) = parse_severity(i)?;
     let (i, category) = parse_category(i)?;
     let (i, detail) = parse_detail(i)?;
@@ -259,7 +266,7 @@ fn parse_code(i: &str) -> IResult<&str, Code> {
     ))
 }
 
-fn parse_severity(i: &str) -> IResult<&str, Severity> {
+fn parse_severity(i: &[u8]) -> IResult<&[u8], Severity> {
     alt((
         map(tag("2"), |_| Severity::PositiveCompletion),
         map(tag("3"), |_| Severity::PositiveIntermediate),
@@ -269,7 +276,7 @@ fn parse_severity(i: &str) -> IResult<&str, Severity> {
     .parse(i)
 }
 
-fn parse_category(i: &str) -> IResult<&str, Category> {
+fn parse_category(i: &[u8]) -> IResult<&[u8], Category> {
     alt((
         map(tag("0"), |_| Category::Syntax),
         map(tag("1"), |_| Category::Information),
@@ -281,7 +288,7 @@ fn parse_category(i: &str) -> IResult<&str, Category> {
     .parse(i)
 }
 
-fn parse_detail(i: &str) -> IResult<&str, Detail> {
+fn parse_detail(i: &[u8]) -> IResult<&[u8], Detail> {
     alt((
         map(tag("0"), |_| Detail::Zero),
         map(tag("1"), |_| Detail::One),
@@ -299,14 +306,14 @@ fn parse_detail(i: &str) -> IResult<&str, Detail> {
 
 /// Parses a line of a reply: its code, its text, and whether it's the last
 /// line of the reply
-fn parse_line(i: &str) -> IResult<&str, (Code, &str, bool)> {
+fn parse_line(i: &[u8]) -> IResult<&[u8], (Code, &[u8], bool)> {
     let (i, code) = parse_code(i)?;
     let (i, (text, last)) = alt((
         map(preceded(tag("-"), take_until("\r\n")), |text| (text, false)),
         map(preceded(tag(" "), take_until("\r\n")), |text| (text, true)),
         // RFC 5321 section 4.2: `Reply-code [ SP textstring ] CRLF`, so the
         // final line may end right after the code.
-        map(peek(tag("\r\n")), |_| ("", true)),
+        map(peek(tag("\r\n")), |_| (&b""[..], true)),
     ))
     .parse(i)?;
     let (i, _) = tag("\r\n").parse(i)?;
@@ -314,7 +321,7 @@ fn parse_line(i: &str) -> IResult<&str, (Code, &str, bool)> {
     Ok((i, (code, text, last)))
 }
 
-pub(crate) fn parse_response(mut i: &str) -> IResult<&str, Response> {
+pub(crate) fn parse_response(mut i: &[u8]) -> IResult<&[u8], Response> {
     let mut parser = ResponseParser::default();
     loop {
         let (rest, line) = parse_line(i)?;
@@ -343,9 +350,9 @@ impl ResponseParser {
     /// was read of the reply so far, up to a `\n`.
     ///
     /// Returns the reply after its last line.
-    pub(crate) fn parse(&mut self, read: &str) -> result::Result<Option<Response>, Error> {
+    pub(crate) fn parse(&mut self, read: &[u8]) -> result::Result<Option<Response>, Error> {
         // Only CRLF ends a line: after a bare `\n` the same line goes on
-        if !read.ends_with("\r\n") {
+        if !read.ends_with(b"\r\n") {
             return Ok(None);
         }
 
@@ -353,7 +360,7 @@ impl ResponseParser {
         self.line_start = read.len();
         parse_line(line)
             .and_then(|(_, line)| self.push(line))
-            .map_err(|e| match e {
+            .map_err(|e| match e.map_input(lossy) {
                 nom::Err::Error(e) | nom::Err::Failure(e) => error::response(e.to_string()),
                 nom::Err::Incomplete(_) => error::response("incomplete response"),
             })
@@ -362,17 +369,17 @@ impl ResponseParser {
     /// Adds a line to the reply. Returns the reply if that was its last line.
     fn push<'a>(
         &mut self,
-        (code, text, last): (Code, &str, bool),
-    ) -> result::Result<Option<Response>, nom::Err<nom::error::Error<&'a str>>> {
+        (code, text, last): (Code, &[u8], bool),
+    ) -> result::Result<Option<Response>, nom::Err<nom::error::Error<&'a [u8]>>> {
         // Check that all codes are equal.
         if *self.code.get_or_insert(code) != code {
             return Err(nom::Err::Failure(nom::error::Error::new(
-                "",
+                &b""[..],
                 nom::error::ErrorKind::Not,
             )));
         }
 
-        self.message.push(text.into());
+        self.message.push(lossy(text));
         Ok(last.then(|| Response {
             code,
             message: mem::take(&mut self.message),
@@ -654,8 +661,8 @@ mod test {
     #[test]
     fn test_response_without_text() {
         // RFC 5321 section 4.2: the text after the reply code is optional.
-        let (remaining, response) = parse_response("250\r\n").unwrap();
-        assert_eq!(remaining, "");
+        let (remaining, response) = parse_response(b"250\r\n").unwrap();
+        assert!(remaining.is_empty());
         assert_eq!(
             response,
             Response::new(
@@ -696,7 +703,7 @@ mod test {
     #[test]
     fn test_response_without_text_incomplete() {
         for raw_response in ["250", "250\r"] {
-            let res = parse_response(raw_response);
+            let res = parse_response(raw_response.as_bytes());
             match res {
                 Err(nom::Err::Incomplete(_)) => {}
                 _ => panic!("Expected incomplete response for {raw_response:?}, got {res:?}"),
@@ -717,7 +724,7 @@ mod test {
     #[test]
     fn test_response_incomplete() {
         let raw_response = "250-smtp.example.org\r\n";
-        let res = parse_response(raw_response);
+        let res = parse_response(raw_response.as_bytes());
         match res {
             Err(nom::Err::Incomplete(_)) => {}
             _ => panic!("Expected incomplete response, got {res:?}"),
@@ -811,7 +818,7 @@ mod test {
         let mut read = String::new();
         for line in lines {
             read.push_str(line);
-            if let Some(response) = parser.parse(&read)? {
+            if let Some(response) = parser.parse(read.as_bytes())? {
                 return Ok(Some(response));
             }
         }
@@ -846,6 +853,25 @@ mod test {
             response.message().collect::<Vec<_>>(),
             vec!["a\n250 b\nc", "d\ne"]
         );
+    }
+
+    #[test]
+    fn non_utf8_text_preserves_reply_boundaries() {
+        let mut parser = ResponseParser::default();
+        assert!(parser.parse(b"250-caf\xe9\r\n").unwrap().is_none());
+        let reply = parser
+            .parse(b"250-caf\xe9\r\n250 queued\r\n")
+            .unwrap()
+            .unwrap();
+        assert!(reply.has_code(250));
+        assert_eq!(reply.message().collect::<Vec<_>>(), ["caf�", "queued"]);
+
+        let mut parser = ResponseParser::default();
+        assert!(parser.parse(b"250-\xff\r\n").unwrap().is_none());
+        assert!(parser.parse(b"250-\xff\r\n550 no\r\n").is_err());
+        for bad in [b"25\xff text\r\n".as_slice(), b"250\xfftext\r\n"] {
+            assert!(ResponseParser::default().parse(bad).is_err());
+        }
     }
 
     #[test]

@@ -219,6 +219,15 @@ mod read_response_caps {
     }
 
     #[test]
+    fn non_utf8_reply_text_keeps_the_code() {
+        connect(server(b"220 caf\xe9\r\n".to_vec())).unwrap();
+        let err = connect(server(b"554 refus\xe9\r\n".to_vec()))
+            .err()
+            .unwrap();
+        assert_eq!(u16::from(err.status().unwrap()), 554);
+    }
+
+    #[test]
     fn long_line_is_accepted() {
         connect(server(long_line())).unwrap();
     }
@@ -252,6 +261,16 @@ mod read_response_caps {
             tokio::time::timeout(Duration::from_secs(5), connect)
                 .await
                 .expect("timed out")
+        }
+
+        #[tokio::test]
+        async fn non_utf8_reply_text_keeps_the_code() {
+            connect(server(b"220 caf\xe9\r\n".to_vec())).await.unwrap();
+            let err = connect(server(b"554 refus\xe9\r\n".to_vec()))
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(u16::from(err.status().unwrap()), 554);
         }
 
         #[tokio::test]
@@ -444,9 +463,11 @@ mod reply_class {
 
     const EMAIL: &[u8] = b"Subject: a\r\n\r\nNOOP\r\n";
 
-    // Answers DATA with `data_reply`, and the message content with a `354`.
     // Gives back the lines that the client sent after DATA.
-    fn server(data_reply: &'static str) -> (SocketAddr, mpsc::Receiver<Vec<String>>) {
+    fn server(
+        data_reply: &'static str,
+        content_reply: &'static [u8],
+    ) -> (SocketAddr, mpsc::Receiver<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = mpsc::channel();
@@ -464,7 +485,10 @@ mod reply_class {
             let mut after_data = Vec::new();
             for line in lines.map_while(Result::ok) {
                 if line == "." {
-                    let _ = stream.write_all(b"354 go ahead\r\n");
+                    let _ = stream.write_all(content_reply);
+                } else if line == "QUIT" {
+                    // A client that failed to read the reply may abort.
+                    let _ = stream.write_all(b"221 bye\r\n");
                 }
                 after_data.push(line);
             }
@@ -483,7 +507,7 @@ mod reply_class {
 
     #[test]
     fn completion_reply_to_data_is_rejected() {
-        let (addr, after_data) = server("250 ok\r\n");
+        let (addr, after_data) = server("250 ok\r\n", b"354 go ahead\r\n");
         let hello = ClientId::Domain("test".into());
         let mut conn =
             SmtpConnection::connect(addr, Some(Duration::from_secs(5)), &hello, None, None)
@@ -497,8 +521,21 @@ mod reply_class {
     }
 
     #[test]
+    fn non_utf8_text_after_data_keeps_the_acceptance() {
+        let (addr, _after_data) = server("354 go ahead\r\n", b"250 caf\xe9\r\n");
+        let hello = ClientId::Domain("test".into());
+        let mut conn =
+            SmtpConnection::connect(addr, Some(Duration::from_secs(5)), &hello, None, None)
+                .unwrap();
+
+        let reply = conn.send(&envelope(), EMAIL).unwrap();
+        assert!(reply.has_code(250));
+        assert_eq!(reply.first_line(), Some("caf�"));
+    }
+
+    #[test]
     fn intermediate_reply_to_content_is_rejected() {
-        let (addr, _after_data) = server("354 go ahead\r\n");
+        let (addr, _after_data) = server("354 go ahead\r\n", b"354 go ahead\r\n");
         let hello = ClientId::Domain("test".into());
         let mut conn =
             SmtpConnection::connect(addr, Some(Duration::from_secs(5)), &hello, None, None)
@@ -531,7 +568,7 @@ mod reply_class {
 
         #[tokio::test]
         async fn completion_reply_to_data_is_rejected() {
-            let (addr, after_data) = server("250 ok\r\n");
+            let (addr, after_data) = server("250 ok\r\n", b"354 go ahead\r\n");
             let mut conn = connect(addr).await;
 
             let err = conn.send(&envelope(), EMAIL).await.unwrap_err();
@@ -541,8 +578,18 @@ mod reply_class {
         }
 
         #[tokio::test]
+        async fn non_utf8_text_after_data_keeps_the_acceptance() {
+            let (addr, _after_data) = server("354 go ahead\r\n", b"250 caf\xe9\r\n");
+            let mut conn = connect(addr).await;
+
+            let reply = conn.send(&envelope(), EMAIL).await.unwrap();
+            assert!(reply.has_code(250));
+            assert_eq!(reply.first_line(), Some("caf�"));
+        }
+
+        #[tokio::test]
         async fn intermediate_reply_to_content_is_rejected() {
-            let (addr, _after_data) = server("354 go ahead\r\n");
+            let (addr, _after_data) = server("354 go ahead\r\n", b"354 go ahead\r\n");
             let mut conn = connect(addr).await;
 
             let err = conn.send(&envelope(), EMAIL).await.unwrap_err();
