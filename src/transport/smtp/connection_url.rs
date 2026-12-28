@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use url::Url;
+use url::{Host, Url};
 
 #[cfg(any(feature = "tokio1", feature = "async-std1"))]
 use super::AsyncSmtpTransportBuilder;
@@ -89,9 +89,17 @@ pub(crate) fn from_connection_url<B: TransportBuilder>(connection_url: &str) -> 
         tls = Some(value.into_owned());
     }
 
-    let host = connection_url
-        .host_str()
-        .ok_or_else(|| error::connection("smtp host undefined"))?;
+    let host = match connection_url.host() {
+        // `Url::host_str` keeps the brackets of an IPv6 address, which is
+        // neither an address nor a name that can be resolved
+        Some(Host::Ipv6(address)) => Cow::Owned(address.to_string()),
+        _ => Cow::Borrowed(
+            connection_url
+                .host_str()
+                .ok_or_else(|| error::connection("smtp host undefined"))?,
+        ),
+    };
+    let host: &str = &host;
 
     let mut builder = B::new(host);
 
