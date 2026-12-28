@@ -518,6 +518,24 @@ mod tests {
     }
 
     #[test]
+    fn transport_from_url_ipv6() {
+        let builder = SmtpTransport::from_url("smtp://[::1]:2525").unwrap();
+
+        assert_eq!(builder.info.port, 2525);
+        assert!(matches!(builder.info.tls, Tls::None));
+        assert_eq!(builder.info.server, "::1");
+
+        let builder = SmtpTransport::from_url("smtps://[2001:db8::1]").unwrap();
+
+        assert_eq!(builder.info.port, 465);
+        assert_eq!(builder.info.server, "2001:db8::1");
+        match &builder.info.tls {
+            Tls::Wrapper(tls_parameters) => assert_eq!(tls_parameters.domain(), "2001:db8::1"),
+            _ => panic!("expected Tls::Wrapper"),
+        }
+    }
+
+    #[test]
     fn transport_from_url_with_fragment() {
         // A `#` that isn't percent-encoded starts the fragment, which would
         // take the rest of the URL with it, query included
