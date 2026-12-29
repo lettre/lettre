@@ -194,6 +194,14 @@ impl DkimConfig {
                 HeaderName::new_from_ascii_str("Subject"),
                 HeaderName::new_from_ascii_str("To"),
                 HeaderName::new_from_ascii_str("Date"),
+                HeaderName::new_from_ascii_str("Sender"),
+                HeaderName::new_from_ascii_str("Reply-To"),
+                HeaderName::new_from_ascii_str("Cc"),
+                HeaderName::new_from_ascii_str("In-Reply-To"),
+                HeaderName::new_from_ascii_str("References"),
+                HeaderName::new_from_ascii_str("MIME-Version"),
+                HeaderName::new_from_ascii_str("Content-Type"),
+                HeaderName::new_from_ascii_str("Content-Transfer-Encoding"),
             ],
             canonicalization: DkimCanonicalization {
                 header: DkimCanonicalizationType::Simple,
@@ -441,7 +449,7 @@ mod test {
     use super::{
         super::{
             Header, Message,
-            header::{HeaderName, HeaderValue},
+            header::{ContentType, HeaderName, HeaderValue},
         },
         DkimCanonicalization, DkimCanonicalizationType, DkimConfig, DkimSigningAlgorithm,
         DkimSigningKey, dkim_canonicalize_body, dkim_canonicalize_headers, dkim_sign_fixed_time,
@@ -516,6 +524,73 @@ cJ5Ku0OTwRtSMaseRPX+T4EfG1Caa/eunPPN4rh+CSup2BVVarOT
         assert!(debug.contains("private_key: DkimSigningKey { algorithm: Rsa, .. }"));
         // No big number of the key is printed
         assert!(debug.len() < 500, "{debug}");
+    }
+
+    fn default_config_signature(mut message: Message) -> String {
+        let signing_key = DkimSigningKey::new(KEY_RSA, DkimSigningAlgorithm::Rsa).unwrap();
+        dkim_sign_fixed_time(
+            &mut message,
+            &DkimConfig::default_config(
+                "dkimtest".to_owned(),
+                "example.org".to_owned(),
+                signing_key,
+            ),
+            std::time::UNIX_EPOCH,
+        );
+        message
+            .headers
+            .get_raw("DKIM-Signature")
+            .unwrap()
+            .to_owned()
+    }
+
+    fn signature_value(dkim_signature: &str) -> &str {
+        dkim_signature
+            .split(';')
+            .map(str::trim)
+            .find_map(|tag| tag.strip_prefix("b="))
+            .unwrap()
+    }
+
+    fn mime_test_message(content_type: ContentType) -> Message {
+        Message::builder()
+            .from("Test <test@example.net>".parse().unwrap())
+            .to("Test2 <test2@example.org>".parse().unwrap())
+            .date(std::time::UNIX_EPOCH)
+            .subject("Test")
+            .header(content_type)
+            .body("<b>test</b>\r\n".to_owned())
+            .unwrap()
+    }
+
+    #[test]
+    fn test_default_config_signed_headers() {
+        let dkim_signature = default_config_signature(test_message());
+        assert!(
+            dkim_signature.contains(
+                "; h=From:Subject:To:Date:Sender:Reply-To:Cc:In-Reply-To:References:MIME-Version:Content-Type:Content-Transfer-Encoding;"
+            ),
+            "{dkim_signature}"
+        );
+    }
+
+    #[test]
+    fn test_default_config_signs_content_type() {
+        let plain = default_config_signature(mime_test_message(ContentType::TEXT_PLAIN));
+        let html = default_config_signature(mime_test_message(ContentType::TEXT_HTML));
+        assert_ne!(signature_value(&plain), signature_value(&html));
+    }
+
+    #[test]
+    fn test_default_config_signs_absent_reply_to() {
+        let without = default_config_signature(test_message());
+        let mut message = test_message();
+        message.headers.insert_raw(HeaderValue::new(
+            HeaderName::new_from_ascii_str("Reply-To"),
+            "test3@example.com".to_owned(),
+        ));
+        let with = default_config_signature(message);
+        assert_ne!(signature_value(&without), signature_value(&with));
     }
 
     #[test]
