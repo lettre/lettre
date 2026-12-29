@@ -350,7 +350,12 @@ impl<'a> HeaderValueEncoder<'a> {
         for next_word in words_iter {
             let allowed = allowed_str(next_word);
 
-            if allowed {
+            if next_word == " " && !self.encode_buf.is_empty() {
+                // One more space after a word to encode. If the next word must
+                // be encoded too, this space must be inside of the encoding:
+                // white space between two encoded words is dropped on decoding.
+                self.encode_buf.push(' ');
+            } else if allowed {
                 // This word only contains allowed characters
 
                 // the next word is allowed, but we may have accumulated some words to encode
@@ -778,6 +783,22 @@ mod tests {
                 "From: Someone <somewhere@example.com>\r\n",
                 "Content-Transfer-Encoding: quoted-printable\r\n",
             )
+        );
+    }
+
+    #[test]
+    fn format_spaces_between_encoded_words() {
+        let mut headers = Headers::new();
+        headers.insert_raw(HeaderValue::new(
+            HeaderName::new_from_ascii_str("Subject"),
+            "Grüße  Österreich   ok  é".to_owned(),
+        ));
+
+        // The first word is "Grüße  Österreich". White space between two
+        // encoded words would be dropped by the decoder.
+        assert_eq!(
+            headers.to_string(),
+            "Subject: =?utf-8?b?R3LDvMOfZSAgw5ZzdGVycmVpY2g=?=   ok  =?utf-8?b?w6k=?=\r\n",
         );
     }
 
