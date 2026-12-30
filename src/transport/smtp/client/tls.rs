@@ -789,6 +789,13 @@ impl Identity {
         pem: &[u8],
         key: &[u8],
     ) -> Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>), Error> {
+        let cert = CertificateDer::pem_slice_iter(pem)
+            .collect::<Result<Vec<_>, pki_types::pem::Error>>()
+            .map_err(error::tls)?;
+        if cert.is_empty() {
+            return Err(error::tls("no certificate found"));
+        }
+
         let key = match PrivateKeyDer::from_pem_slice(key) {
             Ok(key) => key,
             Err(pki_types::pem::Error::NoItemsFound) => {
@@ -797,7 +804,7 @@ impl Identity {
             Err(err) => return Err(error::tls(err)),
         };
 
-        Ok((vec![pem.to_owned().into()], key))
+        Ok((cert, key))
     }
 
     #[cfg(feature = "boring-tls")]
@@ -880,5 +887,103 @@ impl ServerCertVerifier for InvalidCertsVerifier {
         self.crypto_provider
             .signature_verification_algorithms
             .supported_schemes()
+    }
+}
+
+#[cfg(all(test, feature = "rustls"))]
+mod tests {
+    use super::*;
+
+    const TEST_CERT_PEM: &[u8] = b"\
+-----BEGIN CERTIFICATE-----\n\
+MIIC6jCCAdKgAwIBAgIUAaR6MAbhi9Pmk2RvEjsB+5p6oq4wDQYJKoZIhvcNAQEL\n\
+BQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIzMDEwMDczMFoYDzIxMjYx\n\
+MjA2MTAwNzMwWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwggEiMA0GCSqGSIb3DQEB\n\
+AQUAA4IBDwAwggEKAoIBAQDot8/98/bWYWNDx7iuycQPhX46URPdzTDrRpfQyNOE\n\
+uxvpAAuZVfEeujWS6NShURSw+PEW9qKxeVtWfwnUtqpyL11uvY2ZuKZy7j/V1jkG\n\
+dOBm0ck0dv7JhjXuIC32BKMsxdnV/F4JpenqpQcDEuZUo0jzvjON+ls6OFIa8xQD\n\
+NJHC52+63s7O6rBdbO6OWqRaCxPjIoL1ht6WP6iVHThILPa6IPT+LYEwugD+EmBh\n\
+nuzFeREomVlrWGELtCh1mNSXWzw4NMAbHGZS6Hb0QqE5PKJeABCZg5ygRVklVaK+\n\
+06+fAISxY+2P/PTMztP2g/XmWK6BYhJIZmMNBfgCc49NAgMBAAGjMjAwMB0GA1Ud\n\
+DgQWBBQ/tZ0TGFhZ0CZUxzyWqMdLlr0j7jAPBgNVHRMBAf8EBTADAQH/MA0GCSqG\n\
+SIb3DQEBCwUAA4IBAQBzdVMCmPpLQSRbUq8ihm/RejHdqrsBXb/EZrOzRpV4sMEY\n\
+eOz+oydcKpYpyo6GIObIfRr7algnJZZQ0pU9M6bG3Yzls33ALSScubkCMfwmdqSk\n\
+sYTFic5UVhsUr4drqZ1A0IlDqdibPA3p8eSMoDbsWLZqBo9NiQL/q4BPxPUeLYnh\n\
+lTmeeUKlw4I71EXIC6gzBajWLuoCAW0MdTk1IuISIE7V8fkV7bv9DYop+FL0IJAk\n\
+NORLGzacWEeA/7ioMWPc/S7DlRAPP8sRc94azqgcCMNlGIlb9A+TmBsxliTq7hP6\n\
+RZ+EVlN4+f+paM9SuGvur+oLvrkT+iCbsb0MsxRd\n\
+-----END CERTIFICATE-----\n";
+
+    const TEST_KEY_PEM: &[u8] = b"\
+-----BEGIN PRIVATE KEY-----\n\
+MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQDot8/98/bWYWND\n\
+x7iuycQPhX46URPdzTDrRpfQyNOEuxvpAAuZVfEeujWS6NShURSw+PEW9qKxeVtW\n\
+fwnUtqpyL11uvY2ZuKZy7j/V1jkGdOBm0ck0dv7JhjXuIC32BKMsxdnV/F4Jpenq\n\
+pQcDEuZUo0jzvjON+ls6OFIa8xQDNJHC52+63s7O6rBdbO6OWqRaCxPjIoL1ht6W\n\
+P6iVHThILPa6IPT+LYEwugD+EmBhnuzFeREomVlrWGELtCh1mNSXWzw4NMAbHGZS\n\
+6Hb0QqE5PKJeABCZg5ygRVklVaK+06+fAISxY+2P/PTMztP2g/XmWK6BYhJIZmMN\n\
+BfgCc49NAgMBAAECggEAMJQiQlhZeAHnV0BLQI1UtIrAwUqoc34ATrSzPz2UzdnD\n\
+Jz2/rhf/F9N2GH8q16vVvmWQ6iK87oAvPVySgElLRj+16MZ/1w1xDX/Haotn5v2h\n\
+1ETJk/6dDBNMkbM89OSd7Vw1r1IZjTkJndYqIw2gcB2PvnW/TE1tGrekCAUi8dHy\n\
+9CAY/pV23HgFwxYZaT7hcAIA6nk3kpmeWAbhFffBTcgThGSduYk0miKh7PkF2l+A\n\
+vTfAKnKDqy37qm940Zh7uRsAkygzlbJq9EbFCVOZ5gl2B797l5rtTURWhNOqvLO1\n\
+EI2U5sXmtmcdvlr4dYH4CtYesHHDizPuqCRserKwLwKBgQD/QpngZAcAHBpONS2j\n\
+C2k234Tqt9MXKEoAXyg6T7YULE3419LlYtyRYQLGGpxZDo5vRlVJzyQeyF/B73pb\n\
+iea0SKTP7Di9BsKzi+fQtQvTRlHx8fbmgGX5L03wW+E/6yDVG1dFV+bmv0Ddq18z\n\
+bIWOa5/kfegxewMgs5V9rkqywwKBgQDpZHxIkGxGiUrkPw+KP7sQSobkXN5WyAXO\n\
+h/uOVDUp3MO2WH4FAy7DwVI8cJDM7IMFBQxrAfG92zNAY0QnOivnJc1hVmb6ofDD\n\
+gMAoy3RPI6W9nrWwlcoKeFr5f8A8rvUJH3hhQoNG5qHCPZ0L5QOWMw7qBUOXtfp/\n\
+leOzDeF0rwKBgQC1eaMufc7gTBqDmZkNfrJZucWknfYsU49w/jX6ZutbIjh4/u/H\n\
+92Y60U6Iiyi2w/uNruI57FOQswIpPdmutLbZW4AY9qdL9D9+KKwxnFWA6lCeA1l2\n\
+fLiC1RfDF39n0wFvoNWFzj2xtS0nq4uuYqv9GhT9/GmUrBEIMcTJKp2ewwKBgQC4\n\
+syUH6ANH7u6topoRtk27nr8Ric0KsFCoGUUiZdGMx4C6lV1lahdgI2WJHyv4gFNP\n\
+badeJ7O/o/DzS5trz8Ver7PRDCeCwRVgIkvv/NKWrodDgI4YqPGzR3v3ZvojC/Iu\n\
+vhDuJ0zslyf8J/ZYq2wjOVTcLj5HmWQcA+qmkJ2TUQKBgQC0gSL1T1ApofGXtiyy\n\
+MFCNgrOmEVlmLgL9KHgKUQcEv1KuFaPL9fuZw+Bo/AojXUb0fszRmz9UX/RmSKXA\n\
+SvVLPVXVLreBtvRK6plqZtyzbhm3DUM9VHQkK1OXMnQCEnfFod+BFqF5CC4+EBa8\n\
+JOh/wT1fW6ZmfVqRgBddTup2tw==\n\
+-----END PRIVATE KEY-----\n";
+
+    #[test]
+    fn identity_from_pem_rustls_parses_der_certs() {
+        let (certs, _key) =
+            Identity::from_pem_rustls_tls(TEST_CERT_PEM, TEST_KEY_PEM).expect("valid PEM identity");
+        assert_eq!(certs.len(), 1);
+        assert!(
+            !certs[0].as_ref().starts_with(b"-----BEGIN"),
+            "certificate must be decoded to DER, not raw PEM"
+        );
+
+        let chain_pem = [TEST_CERT_PEM, TEST_CERT_PEM].concat();
+        let (chain, _key) =
+            Identity::from_pem_rustls_tls(&chain_pem, TEST_KEY_PEM).expect("valid PEM chain");
+        assert_eq!(chain.len(), 2);
+
+        assert!(Identity::from_pem_rustls_tls(b"not a pem", TEST_KEY_PEM).is_err());
+        assert!(Identity::from_pem_rustls_tls(b"", TEST_KEY_PEM).is_err());
+        assert!(
+            Identity::from_pem_rustls_tls(
+                b"-----BEGIN CERTIFICATE-----\n***invalid***\n-----END CERTIFICATE-----\n",
+                TEST_KEY_PEM,
+            )
+            .is_err()
+        );
+    }
+
+    #[cfg(all(
+        any(feature = "ring", feature = "aws-lc-rs"),
+        any(feature = "rustls-native-certs", feature = "webpki-roots")
+    ))]
+    #[test]
+    fn identity_from_pem_builds_rustls_client_config() {
+        let identity = Identity::from_pem(TEST_CERT_PEM, TEST_KEY_PEM).expect("valid PEM identity");
+        let tls = TlsParameters::builder("localhost".to_owned())
+            .identify_with(identity)
+            .build_rustls();
+        assert!(
+            tls.is_ok(),
+            "rustls rejected client auth cert: {:?}",
+            tls.err()
+        );
     }
 }
