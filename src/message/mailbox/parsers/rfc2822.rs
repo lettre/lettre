@@ -42,8 +42,14 @@ fn text(input: &str) -> IResult<&str, char> {
 // https://datatracker.ietf.org/doc/html/rfc2822#section-3.2.2
 
 // quoted-pair     =       ("\" text) / obs-qp
+// obs-qp          =       "\" (%d0-127)
+//
+// Of obs-qp, only the NUL that `text` leaves out is accepted: `Mailbox`
+// formats a NUL in a display name as a quoted-pair, and the address
+// headers parse that output again, so it must be accepted here. CR and LF
+// are still refused.
 fn quoted_pair(input: &str) -> IResult<&str, char> {
-    preceded(char('\\'), text).parse(input)
+    preceded(char('\\'), alt((text, char('\0')))).parse(input)
 }
 
 // 3.2.3. Folding white space and comments
